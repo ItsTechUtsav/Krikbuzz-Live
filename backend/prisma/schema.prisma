@@ -1,13 +1,217 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// -------------------------
+// ENUMS
+// -------------------------
+
+enum UserRole {
+  FAN
+  ADMIN
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+}
+
+enum InningsStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum OverStatus {
+  OPEN
+  LOCKED
+  COMPLETED
+}
+
+enum PredictionBucket {
+  ZERO_TO_FIVE  @map("0-5")
+  SIX_TO_TEN    @map("6-10")
+  ELEVEN_PLUS   @map("11+")
+}
+
+enum CommentaryStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+// -------------------------
+// 1. USERS
+// -------------------------
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(FAN)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+}
+
+// -------------------------
+// 2. MATCHES
+// -------------------------
+
+model Match {
+  id             String      @id @default(uuid()) @db.Uuid
+  slug           String      @unique
+  teamA          String
+  teamB          String
+  status         MatchStatus @default(UPCOMING)
+  currentInnings Int         @default(1)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(6)
+
+  innings     Innings[]
+  balls       Ball[]
+  predictions Prediction[]
+  chatMessages ChatMessage[]
+}
+
+// -------------------------
+// 3. INNINGS
+// -------------------------
+
+model Innings {
+  id            String        @id @default(uuid()) @db.Uuid
+  matchId       String        @db.Uuid
+  inningsNumber Int
+  battingTeam   String
+  bowlingTeam   String
+  status        InningsStatus @default(IN_PROGRESS)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(6)
+
+  match       Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  balls       Ball[]
+  overStates  OverState[]
+  predictions Prediction[]
+
+  @@unique([matchId, inningsNumber])
+  @@index([matchId])
+}
+
+// -------------------------
+// 4. BALLS
+// -------------------------
+
+model Ball {
+  id             String   @id @default(uuid()) @db.Uuid
+  matchId        String   @db.Uuid
+  inningsId      String   @db.Uuid
+  seq            Int
+  overNumber     Int
+
+  batterName     String
+  nonStrikerName String
+  bowlerName     String
+
+  batterRuns     Int      @default(0)
+  extraRuns      Int      @default(0)
+  totalRuns      Int      @default(0)
+  extraType      String?
+
+  wickets        Int      @default(0)
+  dismissedPlayer String?
+  dismissalType   String?
+
+  isLegal        Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  match      Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings    Innings    @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  commentary BallCommentary?
+
+  @@unique([matchId, seq])
+  @@index([matchId, inningsId, overNumber])
+}
+
+// -------------------------
+// 5. OVER STATES
+// -------------------------
+
+model OverState {
+  id          String     @id @default(uuid()) @db.Uuid
+  inningsId   String     @db.Uuid
+  overNumber  Int
+  status      OverStatus @default(OPEN)
+  lockedAt    DateTime?  @db.Timestamptz(6)
+  completedAt DateTime?  @db.Timestamptz(6)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(6)
+
+  innings     Innings      @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  predictions Prediction[]
+
+  @@unique([inningsId, overNumber])
+}
+
+// -------------------------
+// 6. PREDICTIONS
+// -------------------------
+
+model Prediction {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @db.Uuid
+  matchId    String           @db.Uuid
+  inningsId  String           @db.Uuid
+  overNumber Int
+  bucket     PredictionBucket
+  points     Int              @default(0)
+  createdAt  DateTime         @default(now()) @db.Timestamptz(6)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match     Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings   Innings   @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  overState OverState @relation(fields: [inningsId, overNumber], references: [inningsId, overNumber], onDelete: Cascade)
+
+  @@unique([userId, inningsId, overNumber])
+  @@index([matchId, inningsId, overNumber])
+  @@index([matchId, points])
+}
+
+// -------------------------
+// 7. CHAT MESSAGES
+// -------------------------
+
+model ChatMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  matchId   String   @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+}
+
+// -------------------------
+// 8. BALL COMMENTARIES
+// -------------------------
+
+model BallCommentary {
+  id            String            @id @default(uuid()) @db.Uuid
+  ballId        String            @unique @db.Uuid
+  commentary    String?
+  status        CommentaryStatus  @default(PENDING)
+  failureReason String?
+  createdAt     DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(6)
+
+  ball Ball @relation(fields: [ballId], references: [id], onDelete: Cascade)
+
+  @@index([status])
 }
