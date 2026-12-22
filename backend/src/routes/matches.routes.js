@@ -1,6 +1,7 @@
 
 const express = require("express");
 const prisma = require("../config/database");
+const { submitPrediction } = require("../services/prediction.service");
 
 const {
   authenticate,
@@ -78,6 +79,114 @@ router.get("/:id/balls", async (req, res) => {
     balls,
   });
 });
+
+
+// POST /api/matches/:id/predictions
+// Authenticated fans submit one prediction per over
+router.post(
+  "/:id/predictions",
+  authenticate,
+  authorizeRoles("FAN"),
+  async (req, res, next) => {
+    try {
+      const { innings, over, bucket } = req.body || {};
+
+      const prediction = await submitPrediction(
+        req.user.id,
+        req.params.id,
+        innings,
+        over,
+        bucket
+      );
+
+      res.status(201).json({ prediction });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+
+
+// GET /api/matches/:id/leaderboard
+router.get("/:id/leaderboard", async (req, res, next) => {
+  try {
+    const match = await prisma.match.findUnique({
+      where: {
+        slug: req.params.id,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!match) {
+      return res.status(404).json({
+        status: "error",
+        message: "Match not found",
+      });
+    }
+
+    const scores = await prisma.prediction.groupBy({
+      by: ["userId"],
+      where: {
+        matchId: match.id,
+      },
+      _sum: {
+        points: true,
+      },
+      orderBy: {
+        _sum: {
+          points: "desc",
+        },
+      },
+    });
+
+    const users = await prisma.user.findMany({
+      where: {
+        id: {
+          in: scores.map((score) => score.userId),
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    const userMap = new Map(
+      users.map((user) => [user.id, user.name])
+    );
+
+    let rank = 0;
+    let previousPoints = null;
+
+    const leaderboard = scores.map((score, index) => {
+      const points = score._sum.points || 0;
+
+      if (points !== previousPoints) {
+        rank = index + 1;
+      }
+
+      previousPoints = points;
+
+      return {
+        rank,
+        userId: score.userId,
+        name: userMap.get(score.userId) || "Unknown",
+        points,
+      };
+    });
+
+    res.status(200).json({
+      leaderboard,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
 
 
 // POST /api/matches/:id/simulate
