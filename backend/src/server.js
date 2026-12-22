@@ -38,28 +38,54 @@ async function startServer() {
     await prisma.$connect();
     console.log("Neon PostgreSQL connected successfully");
 
-    server.listen(PORT, async () => {
-      console.log(`Krikbuzz Live backend running on port ${PORT}`);
-
-      const demoMatch = await prisma.match.findUnique({
-        where: { slug: "demo" },
-        select: { id: true },
-      });
-
-      if (demoMatch) {
-        startSimulator(demoMatch.id);
-      } else {
-        console.log("Demo match not found. Simulator not started.");
-      }
+    // Find demo match before starting the HTTP server
+    const demoMatch = await prisma.match.findUnique({
+      where: { slug: "demo" },
+      select: { id: true },
     });
+
+    // Start HTTP server and catch startup errors
+    await new Promise((resolve, reject) => {
+      const onError = (error) => {
+        reject(error);
+      };
+
+      server.once("error", onError);
+
+      server.listen(PORT, () => {
+        server.removeListener("error", onError);
+        resolve();
+      });
+    });
+
+    console.log(`Krikbuzz Live backend running on port ${PORT}`);
+
+    if (demoMatch) {
+      startSimulator(demoMatch.id);
+    } else {
+      console.log("Demo match not found. Simulator not started.");
+    }
   } catch (error) {
     console.error("Failed to start backend:", error.message);
+
+    await prisma.$disconnect().catch((disconnectError) => {
+      console.error("Database disconnect error:", disconnectError.message);
+    });
+
     process.exit(1);
   }
 }
 
 // Graceful shutdown
+let isShuttingDown = false;
+
 async function shutdown() {
+  if (isShuttingDown) {
+    console.log("Shutdown is already in progress.");
+    return;
+  }
+
+  isShuttingDown = true;
   console.log("Shutting down backend...");
 
   try {
@@ -74,14 +100,22 @@ async function shutdown() {
 
     await closeWebSocket();
 
-    await new Promise((resolve) => {
-      server.close(resolve);
-    });
+    if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+    }
 
     await prisma.$disconnect();
+
+    console.log("Backend shutdown completed successfully.");
     process.exit(0);
   } catch (error) {
-    console.error("Error during shutdown:", error.message);
+    console.error("Shutdown error:", error.message);
+    await prisma.$disconnect().catch(() => {});
     process.exit(1);
   }
 }

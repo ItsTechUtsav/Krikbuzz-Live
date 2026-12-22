@@ -6,6 +6,8 @@ const prisma = require("../config/database");
 // Store connected fans separately for each match
 const matchClients = new Map();
 
+const MAX_QUEUED_BALLS = 1000;
+
 // Send one ball to a connected client
 function sendBall(ws, ball) {
   if (ws.readyState !== WebSocket.OPEN) {
@@ -42,6 +44,14 @@ function broadcastBall(matchId, ball) {
 
   for (const client of clients) {
     if (!client.ready) {
+      // Protect replay queue from unlimited growth
+      if (client.queue.length >= MAX_QUEUED_BALLS) {
+        console.log("WebSocket replay queue limit reached. Closing slow client.");
+
+        client.ws.close(1013, "Replay queue exceeded. Please reconnect.");
+        continue;
+      }
+
       // Queue balls while old balls are being replayed
       client.queue.push(ball);
     } else {

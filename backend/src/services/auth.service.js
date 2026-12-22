@@ -62,7 +62,10 @@ async function signup({ name, email, password }) {
 
   const passwordHash = await bcrypt.hash(password, 10);
 
-  const user = await prisma.user.create({
+  let user;
+
+try {
+  user = await prisma.user.create({
     data: {
       name: cleanName,
       email: cleanEmail,
@@ -76,6 +79,13 @@ async function signup({ name, email, password }) {
       role: true,
     },
   });
+} catch (error) {
+  if (error.code === "P2002") {
+    throw createError("Email already registered", 409);
+  }
+
+  throw error;
+}
 
   const token = generateToken(user);
 

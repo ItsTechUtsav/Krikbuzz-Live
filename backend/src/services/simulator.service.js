@@ -61,7 +61,12 @@ function startSimulator(matchId) {
 
   console.log("Simulator started for match:", matchId);
 
-  const timer = setInterval(async () => {
+  let stopped = false;
+  let timer = null;
+
+  async function runSimulation() {
+    if (stopped) return;
+
     try {
       const ball = await simulateBall(matchId);
 
@@ -71,21 +76,32 @@ function startSimulator(matchId) {
     } catch (error) {
       console.error("Simulator error:", error.message);
       stopSimulator(matchId);
+      return;
     }
-  }, 3000);
 
-  activeSimulators.set(matchId, timer);
+    if (!stopped) {
+      timer = setTimeout(runSimulation, 3000);
+    }
+  }
+
+  activeSimulators.set(matchId, {
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  });
+
+  runSimulation();
 }
 
 // Stop automatic ball simulation
 function stopSimulator(matchId) {
-  const timer = activeSimulators.get(matchId);
+  const simulator = activeSimulators.get(matchId);
 
-  if (timer) {
-    clearInterval(timer);
+  if (simulator) {
+    simulator.stop();
     activeSimulators.delete(matchId);
     console.log("Simulator stopped for match:", matchId);
   }
 }
-
 
