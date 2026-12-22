@@ -1,5 +1,6 @@
 
 const { createBall } = require("./ball.service");
+const { broadcastBall } = require("./websocket.service");
 
 // Generate one random cricket delivery
 function generateDelivery() {
@@ -41,6 +42,9 @@ async function simulateBall(matchId) {
     bowlerName: "Pat Cummins",
     ...delivery,
   });
+
+  // Broadcast only after the ball is saved
+  broadcastBall(matchId, ball);
 
   return ball;
 }
