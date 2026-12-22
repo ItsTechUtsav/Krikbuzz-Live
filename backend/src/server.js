@@ -10,11 +10,13 @@ const healthRoutes = require("./routes/health.routes");
 const matchesRoutes = require("./routes/matches.routes");
 const { setupWebSocket } = require("./services/websocket.service");
 const { startSimulator, stopSimulator } = require("./services/simulator.service");
+const authRoutes = require("./routes/auth.routes");
 
 const app = express();
 
 app.use(express.json());
 
+app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchesRoutes);
 app.use("/api/health", healthRoutes);
 

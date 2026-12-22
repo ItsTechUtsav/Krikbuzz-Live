@@ -2,7 +2,16 @@
 const express = require("express");
 const prisma = require("../config/database");
 
+const {
+  authenticate,
+  authorizeRoles,
+} = require("../middleware/auth.middleware");
+
+const { simulateBall } = require("../services/simulator.service");
+
 const router = express.Router();
+
+
 
 // GET /api/matches
 router.get("/", async (req, res) => {
@@ -69,6 +78,42 @@ router.get("/:id/balls", async (req, res) => {
     balls,
   });
 });
+
+
+// POST /api/matches/:id/simulate
+// Admin only
+router.post(
+  "/:id/simulate",
+  authenticate,
+  authorizeRoles("ADMIN"),
+  async (req, res, next) => {
+    try {
+      const match = await prisma.match.findUnique({
+        where: {
+          slug: req.params.id,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!match) {
+        return res.status(404).json({
+          status: "error",
+          message: "Match not found",
+        });
+      }
+
+      const ball = await simulateBall(match.id);
+
+      res.status(201).json({
+        ball,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 
 module.exports = router;
