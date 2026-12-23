@@ -7,6 +7,7 @@ const prisma = require("../config/database");
 const matchClients = new Map();
 
 const MAX_QUEUED_BALLS = 1000;
+const MAX_QUEUED_CHAT_MESSAGES = 500;
 
 // Send one ball to a connected client
 function sendBall(ws, ball) {
@@ -19,7 +20,6 @@ function sendBall(ws, ball) {
 
   if (ws.bufferedAmount > MAX_BUFFER_SIZE) {
     console.log("Slow client detected. Closing connection.");
-
     ws.close(1013, "Client is too slow. Please reconnect.");
     return;
   }
@@ -47,7 +47,6 @@ function broadcastBall(matchId, ball) {
       // Protect replay queue from unlimited growth
       if (client.queue.length >= MAX_QUEUED_BALLS) {
         console.log("WebSocket replay queue limit reached. Closing slow client.");
-
         client.ws.close(1013, "Replay queue exceeded. Please reconnect.");
         continue;
       }
@@ -56,6 +55,51 @@ function broadcastBall(matchId, ball) {
       client.queue.push(ball);
     } else {
       sendBall(client.ws, ball);
+    }
+  }
+}
+
+// Send one chat message to a connected client
+function sendChatMessage(ws, message) {
+  if (ws.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  const MAX_BUFFER_SIZE = 1024 * 1024;
+
+  if (ws.bufferedAmount > MAX_BUFFER_SIZE) {
+    console.log("Slow chat client detected. Closing connection.");
+    ws.close(1013, "Client is too slow. Please reconnect.");
+    return;
+  }
+
+  ws.send(
+    JSON.stringify({
+      type: "chat",
+      message,
+    })
+  );
+}
+
+// Broadcast a chat message to all fans of a match
+function broadcastChatMessage(matchId, message) {
+  const clients = matchClients.get(matchId);
+
+  if (!clients) {
+    return;
+  }
+
+  for (const client of clients) {
+    if (!client.ready) {
+      if (client.chatQueue.length >= MAX_QUEUED_CHAT_MESSAGES) {
+        console.log("Chat replay queue limit reached. Closing slow client.");
+        client.ws.close(1013, "Chat queue exceeded. Please reconnect.");
+        continue;
+      }
+
+      client.chatQueue.push(message);
+    } else {
+      sendChatMessage(client.ws, message);
     }
   }
 }
@@ -123,6 +167,7 @@ function setupWebSocket(server) {
       ws,
       ready: false,
       queue: [],
+      chatQueue: [],
     };
 
     if (!matchClients.has(matchId)) {
@@ -197,6 +242,13 @@ function setupWebSocket(server) {
         }
       }
 
+      // Deliver chat messages received during ball replay
+      for (const message of client.chatQueue) {
+        sendChatMessage(ws, message);
+      }
+
+      client.chatQueue = [];
+
       client.queue = [];
       client.ready = true;
     } catch (error) {
@@ -253,4 +305,5 @@ function setupWebSocket(server) {
 module.exports = {
   setupWebSocket,
   broadcastBall,
+  broadcastChatMessage,
 };

@@ -2,6 +2,8 @@
 const express = require("express");
 const prisma = require("../config/database");
 const { submitPrediction } = require("../services/prediction.service");
+const { createChatMessage, getChatMessages, } = require("../services/chat.service");
+const chatRateLimit = require("../middleware/chatRateLimit.middleware");
 
 const {
   authenticate,
@@ -100,6 +102,46 @@ router.post(
       );
 
       res.status(201).json({ prediction });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// GET /api/matches/:id/chat
+// Get the latest 50 chat messages
+router.get("/:id/chat", async (req, res, next) => {
+  try {
+    const messages = await getChatMessages(req.params.id);
+
+    res.status(200).json({
+      messages,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/matches/:id/chat
+// Authenticated fans send moderated chat messages
+router.post(
+  "/:id/chat",
+  authenticate,
+  authorizeRoles("FAN"),
+  chatRateLimit,
+  async (req, res, next) => {
+    try {
+      const { text } = req.body || {};
+
+      const message = await createChatMessage(
+        req.user.id,
+        req.params.id,
+        text
+      );
+
+      res.status(201).json({
+        message,
+      });
     } catch (error) {
       next(error);
     }
