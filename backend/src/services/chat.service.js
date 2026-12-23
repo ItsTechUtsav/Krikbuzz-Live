@@ -2,6 +2,7 @@
 const prisma = require("../config/database");
 const { moderateChatMessage } = require("./gemini.service");
 const { broadcastChatMessage } = require("./websocket.service");
+const { findMatchByIdOrSlug } = require("./match.service");
 
 // Create an application error with an HTTP status
 function createError(message, statusCode) {
@@ -18,10 +19,7 @@ async function createChatMessage(userId, matchSlug, text) {
 
   const cleanText = text.trim();
 
-  const match = await prisma.match.findUnique({
-    where: { slug: matchSlug },
-    select: { id: true },
-  });
+  const match = await findMatchByIdOrSlug(matchSlug);
 
   if (!match) {
     throw createError("Match not found", 404);
@@ -58,10 +56,7 @@ async function createChatMessage(userId, matchSlug, text) {
 
 // Get recent chat messages for a match
 async function getChatMessages(matchSlug) {
-  const match = await prisma.match.findUnique({
-    where: { slug: matchSlug },
-    select: { id: true },
-  });
+  const match = await findMatchByIdOrSlug(matchSlug);
 
   if (!match) {
     throw createError("Match not found", 404);

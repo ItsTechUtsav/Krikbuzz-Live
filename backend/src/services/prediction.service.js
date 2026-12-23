@@ -1,5 +1,6 @@
 
 const prisma = require("../config/database");
+const { findMatchByIdOrSlug } = require("./match.service");
 
 function createError(message, statusCode) {
   const error = new Error(message);
@@ -16,8 +17,13 @@ const bucketMap = {
 };
 
 // Submit one prediction for an over
-
-async function submitPrediction(userId, matchSlug, inningsNumber, overNumber, bucket) {
+async function submitPrediction(
+  userId,
+  matchSlug,
+  inningsNumber,
+  overNumber,
+  bucket
+) {
   if (
     !Number.isInteger(inningsNumber) ||
     inningsNumber < 1 ||
@@ -33,9 +39,15 @@ async function submitPrediction(userId, matchSlug, inningsNumber, overNumber, bu
 
   try {
     return await prisma.$transaction(async (tx) => {
+      const match = await findMatchByIdOrSlug(matchSlug, tx);
+
+      if (!match) {
+        throw createError("Match not found", 404);
+      }
+
       const innings = await tx.innings.findFirst({
         where: {
-          match: { slug: matchSlug },
+          matchId: match.id,
           inningsNumber,
           status: "IN_PROGRESS",
         },
@@ -101,7 +113,6 @@ async function submitPrediction(userId, matchSlug, inningsNumber, overNumber, bu
     throw error;
   }
 }
-
 
 async function scoreCompletedOver(tx, inningsId, overNumber) {
   const overState = await tx.overState.findUnique({
@@ -176,7 +187,6 @@ async function scoreCompletedOver(tx, inningsId, overNumber) {
     predictionsScored: predictions.length,
   };
 }
-
 
 module.exports = {
   submitPrediction,

@@ -2,6 +2,7 @@
 const { WebSocketServer, WebSocket } = require("ws");
 const { URL } = require("url");
 const prisma = require("../config/database");
+const { findMatchByIdOrSlug } = require("./match.service");
 
 // Store connected fans separately for each match
 const matchClients = new Map();
@@ -82,7 +83,6 @@ function sendChatMessage(ws, message) {
   );
 }
 
-
 // Send AI commentary to a connected client
 function sendCommentary(ws, commentary) {
   if (ws.readyState !== WebSocket.OPEN) {
@@ -104,7 +104,6 @@ function sendCommentary(ws, commentary) {
     })
   );
 }
-
 
 // Broadcast AI commentary to all fans of a match
 function broadcastCommentary(matchId, commentary) {
@@ -128,7 +127,6 @@ function broadcastCommentary(matchId, commentary) {
     }
   }
 }
-
 
 // Broadcast a chat message to all fans of a match
 function broadcastChatMessage(matchId, message) {
@@ -179,15 +177,18 @@ function setupWebSocket(server) {
         !Number.isSafeInteger(since) ||
         since < 0
       ) {
+        socket.write(
+          "HTTP/1.1 400 Bad Request\r\n" +
+          "connection: close\r\n" +
+          "content-length: 0\r\n" +
+          "\r\n"
+        );
         socket.destroy();
         return;
       }
 
       // Find the match using its public slug
-      const match = await prisma.match.findUnique({
-        where: { slug: matchSlug },
-        select: { id: true },
-      });
+      const match = await findMatchByIdOrSlug(matchSlug);
 
       if (!match) {
         socket.destroy();
@@ -207,7 +208,6 @@ function setupWebSocket(server) {
     // Mark the connection as alive
     ws.isAlive = true;
 
-    // Mark the connection alive whenever Pong is received
     ws.on("pong", () => {
       ws.isAlive = true;
     });
@@ -293,22 +293,21 @@ function setupWebSocket(server) {
       }
 
       // Deliver chat messages received during ball replay
-      // Deliver chat messages received during ball replay
-for (const message of client.chatQueue) {
-  sendChatMessage(ws, message);
-}
+      for (const message of client.chatQueue) {
+        sendChatMessage(ws, message);
+      }
 
-client.chatQueue = [];
+      client.chatQueue = [];
 
-// Deliver commentary generated during ball replay
-for (const commentary of client.commentaryQueue) {
-  sendCommentary(ws, commentary);
-}
+      // Deliver commentary generated during ball replay
+      for (const commentary of client.commentaryQueue) {
+        sendCommentary(ws, commentary);
+      }
 
-client.commentaryQueue = [];
+      client.commentaryQueue = [];
 
-client.queue = [];
-client.ready = true;
+      client.queue = [];
+      client.ready = true;
     } catch (error) {
       console.error("WebSocket replay error:", error.message);
       ws.close(1011, "Unable to replay missed balls");

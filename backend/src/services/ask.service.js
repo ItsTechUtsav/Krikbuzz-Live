@@ -1,6 +1,7 @@
 
 const prisma = require("../config/database");
 const { generateAIResponse } = require("./gemini.service");
+const { findMatchByIdOrSlug } = require("./match.service");
 
 // Identify which match statistic the fan is asking about
 function identifyQuestion(question) {
@@ -50,13 +51,7 @@ async function askMatch(matchSlug, question) {
     throw error;
   }
 
-  const match = await prisma.match.findUnique({
-    where: { slug: matchSlug },
-    select: {
-      id: true,
-      currentInnings: true,
-    },
-  });
+  const match = await findMatchByIdOrSlug(matchSlug);
 
   if (!match) {
     const error = new Error("Match not found");

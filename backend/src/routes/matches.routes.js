@@ -5,6 +5,7 @@ const { submitPrediction } = require("../services/prediction.service");
 const { createChatMessage, getChatMessages, } = require("../services/chat.service");
 const chatRateLimit = require("../middleware/chatRateLimit.middleware");
 const { askMatch } = require("../services/ask.service");
+const { findMatchByIdOrSlug } = require("../services/match.service");
 
 const {
   authenticate,
@@ -41,15 +42,7 @@ router.get("/", async (req, res) => {
 
 // GET /api/matches/:id/balls?since=<seq>
 router.get("/:id/balls", async (req, res) => {
-  const match = await prisma.match.findUnique({
-    where: {
-      slug: req.params.id,
-    },
-    select: {
-      id: true,
-    },
-  });
-
+  const match = await findMatchByIdOrSlug(req.params.id);
   if (!match) {
     return res.status(404).json({
       status: "error",
@@ -170,14 +163,7 @@ router.post("/:id/ask", async (req, res, next) => {
 // GET /api/matches/:id/leaderboard
 router.get("/:id/leaderboard", async (req, res, next) => {
   try {
-    const match = await prisma.match.findUnique({
-      where: {
-        slug: req.params.id,
-      },
-      select: {
-        id: true,
-      },
-    });
+    const match = await findMatchByIdOrSlug(req.params.id);
 
     if (!match) {
       return res.status(404).json({
@@ -256,14 +242,7 @@ router.post(
   authorizeRoles("ADMIN"),
   async (req, res, next) => {
     try {
-      const match = await prisma.match.findUnique({
-        where: {
-          slug: req.params.id,
-        },
-        select: {
-          id: true,
-        },
-      });
+      const match = await findMatchByIdOrSlug(req.params.id);
 
       if (!match) {
         return res.status(404).json({
