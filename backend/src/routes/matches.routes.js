@@ -4,6 +4,7 @@ const prisma = require("../config/database");
 const { submitPrediction } = require("../services/prediction.service");
 const { createChatMessage, getChatMessages, } = require("../services/chat.service");
 const chatRateLimit = require("../middleware/chatRateLimit.middleware");
+const { askMatch } = require("../services/ask.service");
 
 const {
   authenticate,
@@ -147,6 +148,22 @@ router.post(
     }
   }
 );
+
+
+// POST /api/matches/:id/ask
+// Answer fan questions using verified match data
+router.post("/:id/ask", async (req, res, next) => {
+  try {
+    const { question } = req.body || {};
+
+    const result = await askMatch(req.params.id, question);
+
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 
 
 

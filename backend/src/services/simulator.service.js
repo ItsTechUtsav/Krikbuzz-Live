@@ -1,6 +1,7 @@
 
 const { createBall } = require("./ball.service");
 const { broadcastBall } = require("./websocket.service");
+const { createBallCommentary } = require("./commentary.service");
 
 // Generate one random cricket delivery
 function generateDelivery() {
@@ -45,6 +46,10 @@ async function simulateBall(matchId) {
 
   // Broadcast only after the ball is saved
   broadcastBall(matchId, ball);
+
+  createBallCommentary(ball).catch((error) => {
+  console.error("Background commentary error:", error.message);
+});
 
   return ball;
 }

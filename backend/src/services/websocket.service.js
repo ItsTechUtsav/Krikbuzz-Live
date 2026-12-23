@@ -8,6 +8,7 @@ const matchClients = new Map();
 
 const MAX_QUEUED_BALLS = 1000;
 const MAX_QUEUED_CHAT_MESSAGES = 500;
+const MAX_QUEUED_COMMENTARIES = 500;
 
 // Send one ball to a connected client
 function sendBall(ws, ball) {
@@ -80,6 +81,54 @@ function sendChatMessage(ws, message) {
     })
   );
 }
+
+
+// Send AI commentary to a connected client
+function sendCommentary(ws, commentary) {
+  if (ws.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  const MAX_BUFFER_SIZE = 1024 * 1024;
+
+  if (ws.bufferedAmount > MAX_BUFFER_SIZE) {
+    console.log("Slow commentary client detected. Closing connection.");
+    ws.close(1013, "Client is too slow. Please reconnect.");
+    return;
+  }
+
+  ws.send(
+    JSON.stringify({
+      type: "commentary",
+      ...commentary,
+    })
+  );
+}
+
+
+// Broadcast AI commentary to all fans of a match
+function broadcastCommentary(matchId, commentary) {
+  const clients = matchClients.get(matchId);
+
+  if (!clients) {
+    return;
+  }
+
+  for (const client of clients) {
+    if (!client.ready) {
+      if (client.commentaryQueue.length >= MAX_QUEUED_COMMENTARIES) {
+        console.log("Commentary queue limit reached. Closing slow client.");
+        client.ws.close(1013, "Commentary queue exceeded. Please reconnect.");
+        continue;
+      }
+
+      client.commentaryQueue.push(commentary);
+    } else {
+      sendCommentary(client.ws, commentary);
+    }
+  }
+}
+
 
 // Broadcast a chat message to all fans of a match
 function broadcastChatMessage(matchId, message) {
@@ -168,6 +217,7 @@ function setupWebSocket(server) {
       ready: false,
       queue: [],
       chatQueue: [],
+      commentaryQueue: [],
     };
 
     if (!matchClients.has(matchId)) {
@@ -243,14 +293,22 @@ function setupWebSocket(server) {
       }
 
       // Deliver chat messages received during ball replay
-      for (const message of client.chatQueue) {
-        sendChatMessage(ws, message);
-      }
+      // Deliver chat messages received during ball replay
+for (const message of client.chatQueue) {
+  sendChatMessage(ws, message);
+}
 
-      client.chatQueue = [];
+client.chatQueue = [];
 
-      client.queue = [];
-      client.ready = true;
+// Deliver commentary generated during ball replay
+for (const commentary of client.commentaryQueue) {
+  sendCommentary(ws, commentary);
+}
+
+client.commentaryQueue = [];
+
+client.queue = [];
+client.ready = true;
     } catch (error) {
       console.error("WebSocket replay error:", error.message);
       ws.close(1011, "Unable to replay missed balls");
@@ -306,4 +364,5 @@ module.exports = {
   setupWebSocket,
   broadcastBall,
   broadcastChatMessage,
+  broadcastCommentary,
 };
