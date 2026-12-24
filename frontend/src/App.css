@@ -1037,3 +1037,55 @@ gap: 6px;
     font-size: 26px;
   }
 }
+
+
+/* Authenticated user profile */
+.user-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.user-info {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  min-width: 0;
+}
+
+.user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-role {
+  font-size: 10px;
+  color: #cbd5e1;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.user-profile .login-button {
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .user-profile {
+    gap: 16px;
+  }
+
+  .user-name {
+    font-size: 14px;
+    max-width: 180px;
+  }
+
+  .user-role {
+    font-size: 11px;
+  }
+}

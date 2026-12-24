@@ -3,6 +3,7 @@ require("dotenv").config();
 
 const express = require("express");
 const http = require("http");
+const cors = require("cors");
 
 const prisma = require("./config/database");
 const { notFound, errorHandler } = require("./middleware/error.middleware");
@@ -14,8 +15,18 @@ const authRoutes = require("./routes/auth.routes");
 
 const app = express();
 
+// Allow requests from the frontend
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
 app.use(express.json());
 
+app.use(express.json());
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchesRoutes);
 app.use("/api/health", healthRoutes);
