@@ -1,5 +1,71 @@
 import { Radio, Bot } from "lucide-react";
 
+// Generate delivery information from actual ball data
+function getBallDescription(ball) {
+  if (ball.wickets > 0) {
+    return "WICKET";
+  }
+
+  if (ball.extraType === "WIDE") {
+    return `Wide ball · ${ball.totalRuns} ${
+      ball.totalRuns === 1 ? "run" : "runs"
+    }`;
+  }
+
+  if (ball.extraType === "NO_BALL") {
+    return `No-ball · ${ball.totalRuns} ${
+      ball.totalRuns === 1 ? "run" : "runs"
+    }`;
+  }
+
+  if (ball.batterRuns === 4) {
+    return "FOUR";
+  }
+
+  if (ball.batterRuns === 6) {
+    return "SIX";
+  }
+
+  if (ball.totalRuns === 0) {
+    return "Dot ball";
+  }
+
+  return `${ball.totalRuns} ${
+    ball.totalRuns === 1 ? "run" : "runs"
+  }`;
+}
+
+// Generate delivery indicator and styling
+function getBallIndicator(ball) {
+  if (ball.wickets > 0) {
+    return { label: "W", type: "wicket" };
+  }
+
+  if (ball.extraType === "WIDE") {
+    return { label: "Wd", type: "extra" };
+  }
+
+  if (ball.extraType === "NO_BALL") {
+    return { label: "Nb", type: "extra" };
+  }
+
+  if (ball.extraRuns > 0) {
+    return { label: String(ball.totalRuns), type: "extra" };
+  }
+
+  if (ball.batterRuns === 4 || ball.batterRuns === 6) {
+    return {
+      label: String(ball.batterRuns),
+      type: "boundary",
+    };
+  }
+
+  return {
+    label: String(ball.totalRuns),
+    type: "normal",
+  };
+}
+
 function LiveFeed({ balls = [] }) {
   return (
     <div className="live-feed">
@@ -18,16 +84,24 @@ function LiveFeed({ balls = [] }) {
         <div className="ball-timeline">
           {balls.map((ball) => (
             <article className="ball-entry" key={ball.seq}>
-              <div className="timeline-dot"></div>
+              <div
+  className={`delivery-indicator ${getBallIndicator(ball).type}`}
+  aria-hidden="true"
+>
+  {getBallIndicator(ball).label}
+</div>
 
               <div className="ball-content">
                 <p className="ball-meta">
-                  Ball #{ball.seq}
+                  Ball #{ball.seq} · Over {ball.overNumber + 1}
                 </p>
 
-                <h3>
-                  {ball.totalRuns} runs
-                </h3>
+                <h3>{getBallDescription(ball)}</h3>
+
+                <p className="delivery-players">
+                  {ball.bowlerName || "Unknown bowler"} to{" "}
+                  {ball.batterName || "Unknown batter"}
+                </p>
 
                 {ball.commentary && (
                   <div className="ai-commentary">

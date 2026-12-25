@@ -1089,3 +1089,95 @@ gap: 6px;
     font-size: 11px;
   }
 }
+
+/* WebSocket connection status */
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.connection-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.connection-status.connected {
+  color: #16a34a;
+}
+
+.connection-status.connecting {
+  color: #64748b;
+}
+
+.connection-status.reconnecting {
+  color: #f59e0b;
+}
+
+
+/* Dynamic over ball indicators */
+.over-balls {
+  flex-wrap: wrap;
+}
+
+.ball-result.wicket {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.ball-result.boundary {
+  background-color: #102b4c;
+  color: #ffffff;
+}
+
+.ball-result.extra {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+
+/* Live feed delivery indicators */
+.delivery-indicator {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: #e5e7eb;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.delivery-indicator.wicket {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.delivery-indicator.boundary {
+  background-color: #102b4c;
+  color: #ffffff;
+}
+
+.delivery-indicator.extra {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.delivery-players {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.ball-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

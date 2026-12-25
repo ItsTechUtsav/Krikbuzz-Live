@@ -183,6 +183,7 @@ function setupWebSocket(server) {
           "content-length: 0\r\n" +
           "\r\n"
         );
+
         socket.destroy();
         return;
       }
@@ -269,6 +270,14 @@ function setupWebSocket(server) {
           },
           orderBy: { seq: "asc" },
           take: 100,
+          include: {
+            commentary: {
+              select: {
+                commentary: true,
+                status: true,
+              },
+            },
+          },
         });
 
         // Stop when no more missed balls are available
@@ -278,7 +287,17 @@ function setupWebSocket(server) {
 
         // Send this batch in sequence order
         for (const ball of missedBalls) {
-          sendBall(ws, ball);
+          const { commentary, ...ballData } = ball;
+
+          const formattedBall = {
+            ...ballData,
+            commentary:
+              commentary?.status === "COMPLETED"
+                ? commentary.commentary
+                : null,
+          };
+
+          sendBall(ws, formattedBall);
           lastSentSeq = ball.seq;
         }
       }

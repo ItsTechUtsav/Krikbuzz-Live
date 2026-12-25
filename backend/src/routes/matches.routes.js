@@ -43,6 +43,7 @@ router.get("/", async (req, res) => {
 // GET /api/matches/:id/balls?since=<seq>
 router.get("/:id/balls", async (req, res) => {
   const match = await findMatchByIdOrSlug(req.params.id);
+
   if (!match) {
     return res.status(404).json({
       status: "error",
@@ -69,10 +70,31 @@ router.get("/:id/balls", async (req, res) => {
     orderBy: {
       seq: "asc",
     },
+    include: {
+      commentary: {
+        select: {
+          commentary: true,
+          status: true,
+        },
+      },
+    },
+  });
+
+  // Return only successfully generated commentary
+  const formattedBalls = balls.map((ball) => {
+    const { commentary, ...ballData } = ball;
+
+    return {
+      ...ballData,
+      commentary:
+        commentary?.status === "COMPLETED"
+          ? commentary.commentary
+          : null,
+    };
   });
 
   res.status(200).json({
-    balls,
+    balls: formattedBalls,
   });
 });
 

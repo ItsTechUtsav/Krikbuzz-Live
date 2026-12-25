@@ -1,3 +1,4 @@
+
 import { ClipboardList } from "lucide-react";
 
 function Scorecard({ batters = [], bowlers = [], extras = null }) {
@@ -87,7 +88,16 @@ function Scorecard({ batters = [], bowlers = [], extras = null }) {
       {/* Extra runs */}
       <section className="scorecard-section">
         <h3>Extras</h3>
-        <p>{extras ?? "Not available yet."}</p>
+
+        {extras ? (
+          <p>
+            {extras.total} (Wd: {extras.wides}, Nb: {extras.noBalls},
+            B: {extras.byes}, Lb: {extras.legByes},
+            Other: {extras.other})
+          </p>
+        ) : (
+          <p>Not available yet.</p>
+        )}
       </section>
     </div>
   );
