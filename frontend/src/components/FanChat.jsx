@@ -7,6 +7,7 @@ function FanChat({
   isSending = false,
   onSend,
   error = "",
+  compact = false,
 }) {
   const [text, setText] = useState("");
 
@@ -24,16 +25,36 @@ function FanChat({
     }
   }
 
+  const visibleMessages = compact
+    ? messages.slice(-3)
+    : messages;
+
   return (
-    <div className="fan-chat">
+    <div
+      className={`fan-chat ${
+        compact ? "fan-chat-compact" : ""
+      }`}
+    >
       <div className="feed-heading">
-        <MessageSquare size={20} aria-hidden="true" />
-        <h2>Fan Chat</h2>
+        <MessageSquare
+          size={compact ? 14 : 20}
+          aria-hidden="true"
+        />
+
+        <h2>{compact ? "FAN CHAT" : "Fan Chat"}</h2>
+
+        {compact && (
+          <span className="compact-chat-rate">
+            5 msgs / 10s
+          </span>
+        )}
       </div>
 
-      <p className="chat-rules">
-        Rate limit: 5 messages / 10 seconds
-      </p>
+      {!compact && (
+        <p className="chat-rules">
+          Rate limit: 5 messages / 10 seconds
+        </p>
+      )}
 
       {/* Chat messages */}
       <div
@@ -42,15 +63,32 @@ function FanChat({
         aria-label="Fan chat messages"
         aria-live="polite"
       >
-        {messages.length === 0 ? (
+        {visibleMessages.length === 0 ? (
           <div className="chat-empty">
-            <MessageSquare size={30} aria-hidden="true" />
-            <p>No messages yet. Start the conversation!</p>
+            {!compact && (
+              <MessageSquare
+                size={30}
+                aria-hidden="true"
+              />
+            )}
+
+            <p>
+              {compact
+                ? "No messages yet."
+                : "No messages yet. Start the conversation!"}
+            </p>
           </div>
         ) : (
-          messages.map((message) => (
-            <article className="chat-message" key={message.id}>
-              <strong>{message.user?.name ?? "Fan"}</strong>
+          visibleMessages.map((message) => (
+            <article
+              className="chat-message"
+              key={message.id}
+            >
+              <strong>
+                {message.user?.name ?? "Fan"}
+                {compact ? ":" : ""}
+              </strong>
+
               <p>{message.text}</p>
             </article>
           ))
@@ -65,7 +103,10 @@ function FanChat({
       )}
 
       {/* Message input */}
-      <form className="chat-form" onSubmit={handleSubmit}>
+      <form
+        className="chat-form"
+        onSubmit={handleSubmit}
+      >
         <input
           type="text"
           aria-label="Chat message"
@@ -75,8 +116,12 @@ function FanChat({
               : "Login to join the chat"
           }
           value={text}
-          onChange={(event) => setText(event.target.value)}
-          disabled={!isLoggedIn || isSending || !onSend}
+          onChange={(event) =>
+            setText(event.target.value)
+          }
+          disabled={
+            !isLoggedIn || isSending || !onSend
+          }
         />
 
         <button
@@ -89,14 +134,20 @@ function FanChat({
             !onSend
           }
         >
-          <Send size={16} aria-hidden="true" />
+          {!compact && (
+            <Send size={16} aria-hidden="true" />
+          )}
+
           {isSending ? "Sending..." : "Send"}
         </button>
       </form>
 
-      <p className="moderation-note">
-        Messages are moderated by AI to keep the chat respectful.
-      </p>
+      {!compact && (
+        <p className="moderation-note">
+          Messages are moderated by AI to keep the
+          chat respectful.
+        </p>
+      )}
     </div>
   );
 }

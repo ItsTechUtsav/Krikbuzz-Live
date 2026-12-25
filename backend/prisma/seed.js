@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const prisma = require("../src/config/database");
@@ -15,6 +16,7 @@ async function main() {
       teamB: "Australia",
       status: "LIVE",
       currentInnings: 1,
+      cycleNumber: 1,
     },
   });
 
@@ -22,7 +24,8 @@ async function main() {
   const existingInnings = await prisma.innings.findFirst({
     where: {
       matchId: match.id,
-      inningsNumber: 1,
+      cycleNumber: match.cycleNumber,
+      inningsNumber: match.currentInnings,
     },
   });
 
@@ -31,9 +34,12 @@ async function main() {
     await prisma.innings.create({
       data: {
         matchId: match.id,
-        inningsNumber: 1,
-        battingTeam: "India",
-        bowlingTeam: "Australia",
+        cycleNumber: match.cycleNumber,
+        inningsNumber: match.currentInnings,
+        battingTeam:
+          match.currentInnings === 1 ? match.teamA : match.teamB,
+        bowlingTeam:
+          match.currentInnings === 1 ? match.teamB : match.teamA,
         status: "IN_PROGRESS",
       },
     });

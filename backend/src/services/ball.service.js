@@ -1,6 +1,22 @@
 
 const prisma = require("../config/database");
 const { scoreCompletedOver } = require("./prediction.service");
+const { MATCH_CONFIG } = require("../config/cricket.config");
+
+const {
+  getOpeningBatters,
+  rotateBatters,
+  getBowler,
+} = require("./playerRotation.service");
+
+const {
+  isInningsComplete,
+  calculateMatchResult,
+  getChaseTarget,
+  completeInnings,
+  startSecondInnings,
+  startNextCycle,
+} = require("./matchLifecycle.service");
 
 // Get the next sequence number for a match
 async function getNextSequence(matchId, client = prisma) {
@@ -13,12 +29,87 @@ async function getNextSequence(matchId, client = prisma) {
   return lastBall ? lastBall.seq + 1 : 1;
 }
 
+// Calculate innings statistics and batting state together
+async function getDeliveryState(tx, innings) {
+  const balls = await tx.ball.findMany({
+    where: {
+      inningsId: innings.id,
+    },
+    orderBy: {
+      seq: "asc",
+    },
+    select: {
+      batterRuns: true,
+      totalRuns: true,
+      wickets: true,
+      isLegal: true,
+    },
+  });
+
+  const stats = {
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+  };
+
+  let playerState = {
+    ...getOpeningBatters(innings.battingTeam),
+    nextBatterIndex: 2,
+  };
+
+  for (const ball of balls) {
+    stats.runs += ball.totalRuns;
+    stats.wickets += ball.wickets;
+
+    if (ball.isLegal) {
+      stats.legalBalls += 1;
+    }
+
+    playerState = rotateBatters(
+      playerState,
+      ball,
+      innings.battingTeam,
+      stats.legalBalls
+    );
+  }
+
+  return {
+    stats,
+    playerState,
+    overNumber: Math.floor(
+      stats.legalBalls / MATCH_CONFIG.ballsPerOver
+    ),
+  };
+}
+
 // Create and save a new ball
 async function createBall(matchId, ballData) {
   return prisma.$transaction(async (tx) => {
+    // Lock and retrieve the match in a single query
+    const lockedMatches = await tx.$queryRaw`
+      SELECT "id", "teamA", "teamB", "status",
+             "currentInnings", "cycleNumber"
+      FROM "Match"
+      WHERE "id" = ${matchId}::uuid
+      FOR UPDATE
+    `;
+
+    const match = lockedMatches[0];
+
+    if (!match) {
+      throw new Error("Match not found");
+    }
+
+    if (match.status !== "LIVE") {
+      throw new Error("Match is not live");
+    }
+
+    // Find the active innings of the current cycle
     const innings = await tx.innings.findFirst({
       where: {
         matchId,
+        cycleNumber: match.cycleNumber,
+        inningsNumber: match.currentInnings,
         status: "IN_PROGRESS",
       },
     });
@@ -27,50 +118,74 @@ async function createBall(matchId, ballData) {
       throw new Error("No active innings found");
     }
 
-    const legalBalls = await tx.ball.count({
-      where: {
-        inningsId: innings.id,
-        isLegal: true,
-      },
-    });
+    // Retrieve statistics and player state together
+    const {
+      stats: inningsStats,
+      playerState,
+      overNumber,
+    } = await getDeliveryState(tx, innings);
 
-    const overNumber = Math.floor(legalBalls / 6);
+    const target = await getChaseTarget(
+      tx,
+      match,
+      innings
+    );
+
+    if (isInningsComplete(inningsStats, target)) {
+      throw new Error("Current innings is already complete");
+    }
+
+    const bowlerName = getBowler(
+      innings.bowlingTeam,
+      overNumber
+    );
+
+    if (
+      !playerState.batterName ||
+      !playerState.nonStrikerName
+    ) {
+      throw new Error("No valid batting pair available");
+    }
+
+    // Preserve continuous sequence numbers
     const seq = await getNextSequence(matchId, tx);
 
-    // Create the next over state if it does not exist
-    await tx.overState.upsert({
-      where: {
-        inningsId_overNumber: {
-          inningsId: innings.id,
-          overNumber,
-        },
-      },
-      update: {},
-      create: {
-        inningsId: innings.id,
-        overNumber,
-        status: "OPEN",
-      },
-    });
+    const nextOverNumber = overNumber + 1;
 
-    // Lock predictions before the first delivery
-        // Lock predictions before the first delivery
-    const lockedRows = await tx.$queryRaw`
-      SELECT "id", "status"
+    // Read and lock current and upcoming over states together
+    const overStates = await tx.$queryRaw`
+      SELECT "id", "status", "overNumber"
       FROM "OverState"
       WHERE "inningsId" = ${innings.id}::uuid
-        AND "overNumber" = ${overNumber}
+        AND "overNumber" IN (
+          ${overNumber},
+          ${nextOverNumber}
+        )
+      ORDER BY "overNumber"
       FOR UPDATE
     `;
 
-    const currentState = lockedRows[0];
+    let currentState = overStates.find(
+      state => state.overNumber === overNumber
+    );
 
+    const nextState = overStates.find(
+      state => state.overNumber === nextOverNumber
+    );
+
+    // Create the current over only if it does not exist
     if (!currentState) {
-      throw new Error("Current over state not found");
-    }
-
-    if (currentState.status === "OPEN") {
-      await tx.overState.update({
+      currentState = await tx.overState.create({
+        data: {
+          inningsId: innings.id,
+          overNumber,
+          status: "LOCKED",
+          lockedAt: new Date(),
+        },
+      });
+    } else if (currentState.status === "OPEN") {
+      // Close predictions before the first delivery
+      currentState = await tx.overState.update({
         where: {
           id: currentState.id,
         },
@@ -80,82 +195,148 @@ async function createBall(matchId, ballData) {
         },
       });
     } else if (currentState.status !== "LOCKED") {
-      throw new Error("Current over is not available for delivery");
+      throw new Error(
+        "Current over is not available for delivery"
+      );
     }
 
-    const overState = await tx.overState.findUnique({
-      where: {
-        inningsId_overNumber: {
-          inningsId: innings.id,
-          overNumber,
-        },
-      },
-    });
+    // Select a dismissal type when a wicket falls
+    const dismissalTypes = ["BOWLED", "CAUGHT", "LBW"];
 
-    if (!overState || overState.status !== "LOCKED") {
-      throw new Error("Current over is not available for delivery");
-    }
+    const dismissalType =
+      ballData.wickets > 0
+        ? dismissalTypes[
+            Math.floor(
+              Math.random() * dismissalTypes.length
+            )
+          ]
+        : null;
 
+    // Save the delivery
     const ball = await tx.ball.create({
       data: {
         matchId,
         inningsId: innings.id,
         seq,
         overNumber,
-        ...ballData,
+
+        batterRuns: ballData.batterRuns,
+        extraRuns: ballData.extraRuns,
+        totalRuns: ballData.totalRuns,
+        extraType: ballData.extraType || null,
+        wickets: ballData.wickets,
+        isLegal: ballData.isLegal,
+
+        batterName: playerState.batterName,
+        nonStrikerName: playerState.nonStrikerName,
+        bowlerName,
+
+        dismissedPlayer:
+          ballData.wickets > 0
+            ? playerState.batterName
+            : null,
+
+        dismissalType,
       },
     });
 
-    // Wides and other illegal deliveries do not complete an over
-    if (ball.isLegal) {
-      const legalBallsInOver = await tx.ball.count({
-        where: {
+    // Calculate the updated innings situation
+    const updatedStats = {
+      runs: inningsStats.runs + ball.totalRuns,
+      wickets: inningsStats.wickets + ball.wickets,
+      legalBalls:
+        inningsStats.legalBalls + (ball.isLegal ? 1 : 0),
+    };
+
+    const inningsCompleted = isInningsComplete(
+      updatedStats,
+      target
+    );
+
+    const overCompleted =
+      ball.isLegal &&
+      updatedStats.legalBalls %
+        MATCH_CONFIG.ballsPerOver === 0;
+
+    // Create the upcoming prediction window only once
+    if (
+      !inningsCompleted &&
+      nextOverNumber < MATCH_CONFIG.oversPerInnings &&
+      !nextState
+    ) {
+      await tx.overState.create({
+        data: {
           inningsId: innings.id,
-          overNumber,
-          isLegal: true,
+          overNumber: nextOverNumber,
+          status: "OPEN",
+        },
+      });
+    }
+
+    // Score predictions when the over or innings ends
+    if (overCompleted || inningsCompleted) {
+      const scoringResult = await scoreCompletedOver(
+        tx,
+        innings.id,
+        overNumber
+      );
+
+      await tx.overState.update({
+        where: {
+          id: currentState.id,
+        },
+        data: {
+          status: "COMPLETED",
+          completedAt: new Date(),
         },
       });
 
-      if (legalBallsInOver === 6) {
-        // Calculate and save prediction points
-        const scoringResult = await scoreCompletedOver(
-          tx,
-          innings.id,
-          overNumber
+      console.log(
+        "Over completed and predictions scored:",
+        scoringResult
+      );
+    }
+
+    // Handle innings and match lifecycle transitions
+    if (inningsCompleted) {
+      await completeInnings(tx, innings.id);
+
+      if (innings.inningsNumber === 1) {
+        await startSecondInnings(tx, match);
+      } else {
+        // The chase target is first innings runs + 1
+        const firstStats = {
+          runs: target - 1,
+        };
+
+        const firstInnings = {
+          battingTeam: match.teamA,
+        };
+
+        const result = calculateMatchResult(
+          firstInnings,
+          innings,
+          firstStats,
+          updatedStats
         );
 
-        // Complete the current over
-        await tx.overState.update({
-          where: {
-            id: overState.id,
-          },
-          data: {
-            status: "COMPLETED",
-            completedAt: new Date(),
-          },
+        console.log("Match cycle completed:", {
+          cycleNumber: match.cycleNumber,
+          ...result,
         });
 
-        // Open the next prediction window
-        await tx.overState.upsert({
-          where: {
-            inningsId_overNumber: {
-              inningsId: innings.id,
-              overNumber: overNumber + 1,
-            },
-          },
-          update: {},
-          create: {
-            inningsId: innings.id,
-            overNumber: overNumber + 1,
-            status: "OPEN",
-          },
-        });
-
-        console.log("Over completed and predictions scored:", scoringResult);
+        await startNextCycle(tx, match);
       }
     }
 
-    return ball;
+    return {
+  ...ball,
+  inningsNumber: innings.inningsNumber,
+  cycleNumber: innings.cycleNumber,
+  battingTeam: innings.battingTeam,
+  bowlingTeam: innings.bowlingTeam,
+  commentary: null,
+};
   });
 }
 

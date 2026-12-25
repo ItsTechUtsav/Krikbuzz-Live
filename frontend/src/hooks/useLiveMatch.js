@@ -1,11 +1,31 @@
 
 import { useState, useEffect, useRef } from "react";
-import { getMatches, getBalls } from "../services/match.service";
+import { getMatches, getBalls, getChatMessages } from "../services/match.service";
 import { WS_BASE_URL } from "../config/api";
 
+// Merge chat history and live messages without duplicates
+function mergeChatMessages(existing, incoming) {
+  const messages = new Map();
+
+  for (const message of [...existing, ...incoming]) {
+    if (message?.id) {
+      messages.set(message.id, message);
+    }
+  }
+
+  return Array.from(messages.values())
+    .sort(
+      (a, b) =>
+        new Date(a.createdAt) - new Date(b.createdAt)
+    )
+    .slice(-100);
+}
 export function useLiveMatch() {
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatError, setChatError] = useState("");
+  const [chatLoading, setChatLoading] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -79,18 +99,58 @@ export function useLiveMatch() {
         `${WS_BASE_URL}/ws?matchId=${matchId}&since=${lastSeqRef.current}`
       );
 
-      socket.onopen = () => {
-        if (stopped) return;
+      socket.onopen = async () => {
+  if (stopped) return;
 
-        setConnectionStatus("connected");
-        reconnectDelay = 1000;
-      };
+  setConnectionStatus("connected");
+  reconnectDelay = 1000;
+
+  // Load chat history on initial connection and reconnection
+  try {
+    const data = await getChatMessages(match.slug);
+
+    if (stopped) return;
+
+    setChatMessages((previous) =>
+      mergeChatMessages(previous, data.messages ?? [])
+    );
+
+    setChatError("");
+  } catch (error) {
+    if (!stopped) {
+      setChatError(error.message);
+    }
+  } finally {
+    if (!stopped) {
+      setChatLoading(false);
+    }
+  }
+};
 
       socket.onmessage = (event) => {
         if (stopped) return;
 
         try {
           const message = JSON.parse(event.data);
+
+      // Receive live fan chat messages
+if (message.type === "chat") {
+  const chatMessage = message.message;
+
+  if (
+    !chatMessage ||
+    typeof chatMessage.id !== "string" ||
+    typeof chatMessage.text !== "string"
+  ) {
+    return;
+  }
+
+  setChatMessages((previous) =>
+    mergeChatMessages(previous, [chatMessage])
+  );
+
+  return;
+}
 
 // Attach AI commentary to the corresponding ball
 if (message.type === "commentary") {
@@ -171,11 +231,13 @@ if (message.type !== "ball") return;
   }, [match]);
 
   return {
-    match,
-    balls,
-    isLoading,
-    error,
-    connectionStatus,
-
-  };
+  match,
+  balls,
+  isLoading,
+  error,
+  connectionStatus,
+  chatMessages,
+  chatError,
+  chatLoading,
+};
 }

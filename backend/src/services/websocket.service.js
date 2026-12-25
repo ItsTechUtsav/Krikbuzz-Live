@@ -271,13 +271,21 @@ function setupWebSocket(server) {
           orderBy: { seq: "asc" },
           take: 100,
           include: {
-            commentary: {
-              select: {
-                commentary: true,
-                status: true,
-              },
-            },
-          },
+  innings: {
+    select: {
+      inningsNumber: true,
+      cycleNumber: true,
+      battingTeam: true,
+      bowlingTeam: true,
+    },
+  },
+  commentary: {
+    select: {
+      commentary: true,
+      status: true,
+    },
+  },
+},
         });
 
         // Stop when no more missed balls are available
@@ -287,15 +295,19 @@ function setupWebSocket(server) {
 
         // Send this batch in sequence order
         for (const ball of missedBalls) {
-          const { commentary, ...ballData } = ball;
+          const { commentary, innings, ...ballData } = ball;
 
-          const formattedBall = {
-            ...ballData,
-            commentary:
-              commentary?.status === "COMPLETED"
-                ? commentary.commentary
-                : null,
-          };
+const formattedBall = {
+  ...ballData,
+  inningsNumber: innings.inningsNumber,
+  cycleNumber: innings.cycleNumber,
+  battingTeam: innings.battingTeam,
+  bowlingTeam: innings.bowlingTeam,
+  commentary:
+    commentary?.status === "COMPLETED"
+      ? commentary.commentary
+      : null,
+};
 
           sendBall(ws, formattedBall);
           lastSentSeq = ball.seq;

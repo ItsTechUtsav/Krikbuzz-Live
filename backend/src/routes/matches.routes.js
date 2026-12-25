@@ -2,21 +2,27 @@
 const express = require("express");
 const prisma = require("../config/database");
 const { submitPrediction } = require("../services/prediction.service");
-const { createChatMessage, getChatMessages, } = require("../services/chat.service");
+const {
+  createChatMessage,
+  getChatMessages,
+} = require("../services/chat.service");
 const chatRateLimit = require("../middleware/chatRateLimit.middleware");
 const { askMatch } = require("../services/ask.service");
 const { findMatchByIdOrSlug } = require("../services/match.service");
+const {
+  getMatchHistory,
+  getMatchHistoryDetails,
+} = require("../services/matchHistory.service");
 
 const {
   authenticate,
   authorizeRoles,
+  optionalAuthenticate,
 } = require("../middleware/auth.middleware");
 
 const { simulateBall } = require("../services/simulator.service");
 
 const router = express.Router();
-
-
 
 // GET /api/matches
 router.get("/", async (req, res) => {
@@ -28,6 +34,7 @@ router.get("/", async (req, res) => {
       teamB: true,
       status: true,
       currentInnings: true,
+      cycleNumber: true,
     },
     orderBy: {
       createdAt: "desc",
@@ -39,6 +46,45 @@ router.get("/", async (req, res) => {
   });
 });
 
+// GET /api/matches/:id/history
+router.get("/:id/history", async (req, res, next) => {
+  try {
+    const before =
+      req.query.before === undefined
+        ? null
+        : Number(req.query.before);
+
+    const result = await getMatchHistory(
+      req.params.id,
+      before
+    );
+
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/matches/:id/history/:cycleNumber
+router.get(
+  "/:id/history/:cycleNumber",
+  async (req, res, next) => {
+    try {
+      const cycleNumber = Number(
+        req.params.cycleNumber
+      );
+
+      const result = await getMatchHistoryDetails(
+        req.params.id,
+        cycleNumber
+      );
+
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // GET /api/matches/:id/balls?since=<seq>
 router.get("/:id/balls", async (req, res) => {
@@ -71,6 +117,14 @@ router.get("/:id/balls", async (req, res) => {
       seq: "asc",
     },
     include: {
+      innings: {
+        select: {
+          inningsNumber: true,
+          cycleNumber: true,
+          battingTeam: true,
+          bowlingTeam: true,
+        },
+      },
       commentary: {
         select: {
           commentary: true,
@@ -82,10 +136,14 @@ router.get("/:id/balls", async (req, res) => {
 
   // Return only successfully generated commentary
   const formattedBalls = balls.map((ball) => {
-    const { commentary, ...ballData } = ball;
+    const { commentary, innings, ...ballData } = ball;
 
     return {
       ...ballData,
+      inningsNumber: innings.inningsNumber,
+      cycleNumber: innings.cycleNumber,
+      battingTeam: innings.battingTeam,
+      bowlingTeam: innings.bowlingTeam,
       commentary:
         commentary?.status === "COMPLETED"
           ? commentary.commentary
@@ -98,6 +156,100 @@ router.get("/:id/balls", async (req, res) => {
   });
 });
 
+// GET /api/matches/:id/predictions/window
+// Return the available prediction window and user's selection
+router.get(
+  "/:id/predictions/window",
+  optionalAuthenticate,
+  async (req, res, next) => {
+    try {
+      const match = await findMatchByIdOrSlug(
+        req.params.id
+      );
+
+      if (!match) {
+        return res.status(404).json({
+          message: "Match not found",
+        });
+      }
+
+      // Find an open over in the active match cycle
+      const openOver = await prisma.overState.findFirst({
+        where: {
+          status: "OPEN",
+          innings: {
+            matchId: match.id,
+            cycleNumber: match.cycleNumber,
+            inningsNumber: match.currentInnings,
+            status: "IN_PROGRESS",
+          },
+        },
+        orderBy: {
+          overNumber: "asc",
+        },
+        include: {
+          innings: {
+            select: {
+              id: true,
+              inningsNumber: true,
+              cycleNumber: true,
+            },
+          },
+        },
+      });
+
+      // No prediction window is currently available
+      if (!openOver || match.status !== "LIVE") {
+        return res.status(200).json({
+          window: null,
+        });
+      }
+
+      let selectedBucket = null;
+
+      // Retrieve the authenticated user's existing prediction
+      if (req.user) {
+        const prediction = await prisma.prediction.findUnique({
+          where: {
+            userId_inningsId_overNumber: {
+              userId: req.user.id,
+              inningsId: openOver.inningsId,
+              overNumber: openOver.overNumber,
+            },
+          },
+          select: {
+            bucket: true,
+          },
+        });
+
+        const bucketLabels = {
+          ZERO_TO_FIVE: "0-5",
+          SIX_TO_TEN: "6-10",
+          ELEVEN_PLUS: "11+",
+        };
+
+        if (prediction) {
+          selectedBucket =
+            bucketLabels[prediction.bucket] ?? null;
+        }
+      }
+
+      res.status(200).json({
+        window: {
+          cycleNumber: openOver.innings.cycleNumber,
+          inningsId: openOver.inningsId,
+          innings: openOver.innings.inningsNumber,
+          over: openOver.overNumber,
+          displayOver: openOver.overNumber + 1,
+          status: openOver.status,
+          selectedBucket,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // POST /api/matches/:id/predictions
 // Authenticated fans submit one prediction per over
@@ -164,7 +316,6 @@ router.post(
   }
 );
 
-
 // POST /api/matches/:id/ask
 // Answer fan questions using verified match data
 router.post("/:id/ask", async (req, res, next) => {
@@ -178,9 +329,6 @@ router.post("/:id/ask", async (req, res, next) => {
     next(error);
   }
 });
-
-
-
 
 // GET /api/matches/:id/leaderboard
 router.get("/:id/leaderboard", async (req, res, next) => {
@@ -253,9 +401,6 @@ router.get("/:id/leaderboard", async (req, res, next) => {
   }
 });
 
-
-
-
 // POST /api/matches/:id/simulate
 // Admin only
 router.post(
@@ -283,6 +428,5 @@ router.post(
     }
   }
 );
-
 
 module.exports = router;

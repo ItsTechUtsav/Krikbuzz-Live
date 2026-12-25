@@ -10,10 +10,23 @@ export async function apiRequest(endpoint, options = {}) {
     },
   });
 
-  const data = await response.json();
+  // Safely parse the API response
+  const data = await response.json().catch(() => null);
 
+  // Preserve HTTP status for frontend error handling
   if (!response.ok) {
-    throw new Error(data.message || "Something went wrong");
+    const error = new Error(
+      data?.message ||
+      `Request failed (HTTP ${response.status})`
+    );
+
+    error.status = response.status;
+
+    throw error;
+  }
+
+  if (data === null) {
+    throw new Error("Invalid response from server");
   }
 
   return data;

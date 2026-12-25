@@ -2,29 +2,95 @@
 const { createBall } = require("./ball.service");
 const { broadcastBall } = require("./websocket.service");
 const { createBallCommentary } = require("./commentary.service");
+const { MATCH_CONFIG } = require("../config/cricket.config");
 
 // Generate one random cricket delivery
 function generateDelivery() {
   const outcomes = [
-    { batterRuns: 0, extraRuns: 0, totalRuns: 0, wickets: 0, isLegal: true },
-    { batterRuns: 1, extraRuns: 0, totalRuns: 1, wickets: 0, isLegal: true },
-    { batterRuns: 2, extraRuns: 0, totalRuns: 2, wickets: 0, isLegal: true },
-    { batterRuns: 3, extraRuns: 0, totalRuns: 3, wickets: 0, isLegal: true },
-    { batterRuns: 4, extraRuns: 0, totalRuns: 4, wickets: 0, isLegal: true },
-    { batterRuns: 6, extraRuns: 0, totalRuns: 6, wickets: 0, isLegal: true },
     {
-
-        batterRuns: 0,
-        extraRuns: 1,
-        totalRuns: 1,
-        extraType: "WIDE",
-        wickets: 0,
-        isLegal: false,
+      weight: 28,
+      batterRuns: 0,
+      extraRuns: 0,
+      totalRuns: 0,
+      wickets: 0,
+      isLegal: true,
     },
-    { batterRuns: 0, extraRuns: 0, totalRuns: 0, wickets: 1, isLegal: true },
+    {
+      weight: 29,
+      batterRuns: 1,
+      extraRuns: 0,
+      totalRuns: 1,
+      wickets: 0,
+      isLegal: true,
+    },
+    {
+      weight: 10,
+      batterRuns: 2,
+      extraRuns: 0,
+      totalRuns: 2,
+      wickets: 0,
+      isLegal: true,
+    },
+    {
+      weight: 2,
+      batterRuns: 3,
+      extraRuns: 0,
+      totalRuns: 3,
+      wickets: 0,
+      isLegal: true,
+    },
+    {
+      weight: 15,
+      batterRuns: 4,
+      extraRuns: 0,
+      totalRuns: 4,
+      wickets: 0,
+      isLegal: true,
+    },
+    {
+      weight: 9,
+      batterRuns: 6,
+      extraRuns: 0,
+      totalRuns: 6,
+      wickets: 0,
+      isLegal: true,
+    },
+    {
+      weight: 3,
+      batterRuns: 0,
+      extraRuns: 1,
+      totalRuns: 1,
+      extraType: "WIDE",
+      wickets: 0,
+      isLegal: false,
+    },
+    {
+      weight: 4,
+      batterRuns: 0,
+      extraRuns: 0,
+      totalRuns: 0,
+      wickets: 1,
+      isLegal: true,
+    },
   ];
 
-  return outcomes[Math.floor(Math.random() * outcomes.length)];
+  const totalWeight = outcomes.reduce(
+    (sum, outcome) => sum + outcome.weight,
+    0
+  );
+
+  let random = Math.random() * totalWeight;
+
+  for (const outcome of outcomes) {
+    random -= outcome.weight;
+
+    if (random < 0) {
+      const { weight, ...delivery } = outcome;
+      return delivery;
+    }
+  }
+
+  throw new Error("Failed to generate delivery");
 }
 
 module.exports = {
@@ -37,23 +103,17 @@ module.exports = {
 async function simulateBall(matchId) {
   const delivery = generateDelivery();
 
-  const ball = await createBall(matchId, {
-    batterName: "Rohit Sharma",
-    nonStrikerName: "Virat Kohli",
-    bowlerName: "Pat Cummins",
-    ...delivery,
-  });
+  const ball = await createBall(matchId, delivery);
 
   // Broadcast only after the ball is saved
   broadcastBall(matchId, ball);
 
   createBallCommentary(ball).catch((error) => {
-  console.error("Background commentary error:", error.message);
-});
+    console.error("Background commentary error:", error.message);
+  });
 
   return ball;
 }
-
 
 const activeSimulators = new Map();
 
@@ -72,6 +132,8 @@ function startSimulator(matchId) {
   async function runSimulation() {
     if (stopped) return;
 
+    const startedAt = performance.now();
+
     try {
       const ball = await simulateBall(matchId);
 
@@ -85,7 +147,20 @@ function startSimulator(matchId) {
     }
 
     if (!stopped) {
-      timer = setTimeout(runSimulation, 3000);
+      const elapsed = performance.now() - startedAt;
+
+      const delay = Math.max(
+        0,
+        MATCH_CONFIG.ballIntervalMs - elapsed
+      );
+
+      if (elapsed > MATCH_CONFIG.ballIntervalMs) {
+        console.warn(
+          `Simulator exceeded target interval: ${Math.round(elapsed)}ms`
+        );
+      }
+
+      timer = setTimeout(runSimulation, delay);
     }
   }
 
@@ -109,4 +184,3 @@ function stopSimulator(matchId) {
     console.log("Simulator stopped for match:", matchId);
   }
 }
-

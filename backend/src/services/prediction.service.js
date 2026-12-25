@@ -16,6 +16,13 @@ const bucketMap = {
   "11+": "ELEVEN_PLUS",
 };
 
+const MAX_TRANSACTION_ATTEMPTS = 3;
+
+// Small delay before retrying a transaction
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 // Submit one prediction for an over
 async function submitPrediction(
   userId,
@@ -24,6 +31,7 @@ async function submitPrediction(
   overNumber,
   bucket
 ) {
+  // Validate prediction input
   if (
     !Number.isInteger(inningsNumber) ||
     inningsNumber < 1 ||
@@ -37,83 +45,169 @@ async function submitPrediction(
     throw createError("Invalid prediction bucket", 400);
   }
 
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const match = await findMatchByIdOrSlug(matchSlug, tx);
+  // Capture the intended match cycle before retrying
+  const initialMatch = await findMatchByIdOrSlug(matchSlug);
 
-      if (!match) {
-        throw createError("Match not found", 404);
-      }
+  if (!initialMatch) {
+    throw createError("Match not found", 404);
+  }
 
-      const innings = await tx.innings.findFirst({
-        where: {
-          matchId: match.id,
-          inningsNumber,
-          status: "IN_PROGRESS",
-        },
-        select: {
-          id: true,
-          matchId: true,
-        },
-      });
+  const expectedCycleNumber = initialMatch.cycleNumber;
 
-      if (!innings) {
-        throw createError("Active innings not found", 404);
-      }
+  // Retry temporary transaction conflicts
+  for (
+    let attempt = 1;
+    attempt <= MAX_TRANSACTION_ATTEMPTS;
+    attempt++
+  ) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        // Acquire the Match lock first, just like the simulator
+        const lockedMatches = await tx.$queryRaw`
+          SELECT "id"
+          FROM "Match"
+          WHERE "id" = ${initialMatch.id}::uuid
+          FOR UPDATE
+        `;
 
-      // Lock the over row so prediction and first delivery
-      // cannot pass each other at the same time.
-      const lockedRows = await tx.$queryRaw`
-        SELECT "id"
-        FROM "OverState"
-        WHERE "inningsId" = ${innings.id}::uuid
-          AND "overNumber" = ${overNumber}
-        FOR UPDATE
-      `;
+        if (lockedMatches.length === 0) {
+          throw createError("Match not found", 404);
+        }
 
-      if (lockedRows.length === 0) {
-        throw createError("Predictions are closed for this over", 409);
-      }
+        // Read the latest match state after acquiring the lock
+        const match = await tx.match.findUnique({
+          where: {
+            id: initialMatch.id,
+          },
+        });
 
-      const overState = await tx.overState.findUnique({
-        where: {
-          inningsId_overNumber: {
+        if (!match) {
+          throw createError("Match not found", 404);
+        }
+
+        // Prevent a retry from submitting into another cycle
+        if (match.cycleNumber !== expectedCycleNumber) {
+          throw createError(
+            "Match cycle has changed. Please refresh and try again",
+            409
+          );
+        }
+
+        if (match.status !== "LIVE") {
+          throw createError("Match is not live", 409);
+        }
+
+        // Find the requested active innings
+        const innings = await tx.innings.findFirst({
+          where: {
+            matchId: match.id,
+            cycleNumber: match.cycleNumber,
+            inningsNumber,
+            status: "IN_PROGRESS",
+          },
+          select: {
+            id: true,
+            matchId: true,
+          },
+        });
+
+        if (!innings) {
+          throw createError("Active innings not found", 404);
+        }
+
+        // Acquire the OverState lock after the Match lock
+        const lockedRows = await tx.$queryRaw`
+          SELECT "id"
+          FROM "OverState"
+          WHERE "inningsId" = ${innings.id}::uuid
+            AND "overNumber" = ${overNumber}
+          FOR UPDATE
+        `;
+
+        if (lockedRows.length === 0) {
+          throw createError(
+            "Predictions are closed for this over",
+            409
+          );
+        }
+
+        // Validate the prediction window after locking
+        const overState = await tx.overState.findUnique({
+          where: {
+            inningsId_overNumber: {
+              inningsId: innings.id,
+              overNumber,
+            },
+          },
+        });
+
+        if (!overState || overState.status !== "OPEN") {
+          throw createError(
+            "Predictions are closed for this over",
+            409
+          );
+        }
+
+        // Save one prediction per user per over
+        return await tx.prediction.create({
+          data: {
+            userId,
+            matchId: innings.matchId,
             inningsId: innings.id,
             overNumber,
+            bucket: bucketMap[bucket],
           },
-        },
+          select: {
+            id: true,
+            inningsId: true,
+            overNumber: true,
+            bucket: true,
+            createdAt: true,
+          },
+        });
       });
-
-      if (!overState || overState.status !== "OPEN") {
-        throw createError("Predictions are closed for this over", 409);
+    } catch (error) {
+      // Preserve duplicate prediction protection
+      if (error.code === "P2002") {
+        throw createError(
+          "You have already predicted for this over",
+          409
+        );
       }
 
-      return await tx.prediction.create({
-        data: {
-          userId,
-          matchId: innings.matchId,
-          inningsId: innings.id,
-          overNumber,
-          bucket: bucketMap[bucket],
-        },
-        select: {
-          id: true,
-          inningsId: true,
-          overNumber: true,
-          bucket: true,
-          createdAt: true,
-        },
-      });
-    });
-  } catch (error) {
-    if (error.code === "P2002") {
-      throw createError("You have already predicted for this over", 409);
-    }
+      // Retry temporary write conflicts or deadlocks
+      if (error.code === "P2034") {
+        if (attempt === MAX_TRANSACTION_ATTEMPTS) {
+          console.error(
+            "Prediction transaction retry limit exceeded:",
+            error
+          );
 
-    throw error;
+          throw createError(
+            "Prediction service is temporarily busy. Please try again",
+            503
+          );
+        }
+
+        console.warn(
+          `Prediction transaction conflict. Retrying (${attempt}/${MAX_TRANSACTION_ATTEMPTS})`
+        );
+
+        // Short incremental delay with random jitter
+        const delay =
+          attempt * 100 + Math.floor(Math.random() * 50);
+
+        await sleep(delay);
+        continue;
+      }
+
+      // Preserve all other validation and application errors
+      throw error;
+    }
   }
 }
 
+// Calculate and save prediction points
 async function scoreCompletedOver(tx, inningsId, overNumber) {
   const overState = await tx.overState.findUnique({
     where: {
@@ -128,6 +222,7 @@ async function scoreCompletedOver(tx, inningsId, overNumber) {
     throw createError("Over must be locked before scoring", 409);
   }
 
+  // Include all runs, including extras
   const balls = await tx.ball.findMany({
     where: {
       inningsId,
@@ -143,6 +238,7 @@ async function scoreCompletedOver(tx, inningsId, overNumber) {
     0
   );
 
+  // Determine the actual run bucket
   const actualBucket =
     totalRuns <= 5
       ? "ZERO_TO_FIVE"
@@ -158,6 +254,7 @@ async function scoreCompletedOver(tx, inningsId, overNumber) {
 
   const actualIndex = bucketOrder.indexOf(actualBucket);
 
+  // Retrieve predictions for this exact innings and over
   const predictions = await tx.prediction.findMany({
     where: {
       inningsId,
@@ -165,8 +262,11 @@ async function scoreCompletedOver(tx, inningsId, overNumber) {
     },
   });
 
+  // Award points using the original scoring rules
   for (const prediction of predictions) {
-    const predictedIndex = bucketOrder.indexOf(prediction.bucket);
+    const predictedIndex = bucketOrder.indexOf(
+      prediction.bucket
+    );
 
     const points =
       predictedIndex === actualIndex
@@ -176,8 +276,12 @@ async function scoreCompletedOver(tx, inningsId, overNumber) {
           : 0;
 
     await tx.prediction.update({
-      where: { id: prediction.id },
-      data: { points },
+      where: {
+        id: prediction.id,
+      },
+      data: {
+        points,
+      },
     });
   }
 

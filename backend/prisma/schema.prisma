@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -30,6 +31,7 @@ enum OverStatus {
   OPEN
   LOCKED
   COMPLETED
+  CANCELLED
 }
 
 enum PredictionBucket {
@@ -72,12 +74,13 @@ model Match {
   teamB          String
   status         MatchStatus @default(UPCOMING)
   currentInnings Int         @default(1)
+  cycleNumber    Int         @default(1)
   createdAt      DateTime    @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime    @updatedAt @db.Timestamptz(6)
 
-  innings     Innings[]
-  balls       Ball[]
-  predictions Prediction[]
+  innings      Innings[]
+  balls        Ball[]
+  predictions  Prediction[]
   chatMessages ChatMessage[]
 }
 
@@ -89,6 +92,7 @@ model Innings {
   id            String        @id @default(uuid()) @db.Uuid
   matchId       String        @db.Uuid
   inningsNumber Int
+  cycleNumber   Int           @default(1)
   battingTeam   String
   bowlingTeam   String
   status        InningsStatus @default(IN_PROGRESS)
@@ -99,7 +103,7 @@ model Innings {
   overStates  OverState[]
   predictions Prediction[]
 
-  @@unique([matchId, inningsNumber])
+  @@unique([matchId, cycleNumber, inningsNumber])
   @@index([matchId])
 }
 
@@ -123,15 +127,15 @@ model Ball {
   totalRuns      Int      @default(0)
   extraType      String?
 
-  wickets        Int      @default(0)
+  wickets         Int     @default(0)
   dismissedPlayer String?
   dismissalType   String?
 
   isLegal        Boolean  @default(true)
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
 
-  match      Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  innings    Innings    @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  match      Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings    Innings         @relation(fields: [inningsId], references: [id], onDelete: Cascade)
   commentary BallCommentary?
 
   @@unique([matchId, seq])
@@ -203,13 +207,13 @@ model ChatMessage {
 // -------------------------
 
 model BallCommentary {
-  id            String            @id @default(uuid()) @db.Uuid
-  ballId        String            @unique @db.Uuid
+  id            String           @id @default(uuid()) @db.Uuid
+  ballId        String           @unique @db.Uuid
   commentary    String?
-  status        CommentaryStatus  @default(PENDING)
+  status        CommentaryStatus @default(PENDING)
   failureReason String?
-  createdAt     DateTime          @default(now()) @db.Timestamptz(6)
-  updatedAt     DateTime          @updatedAt @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @db.Timestamptz(6)
 
   ball Ball @relation(fields: [ballId], references: [id], onDelete: Cascade)
 

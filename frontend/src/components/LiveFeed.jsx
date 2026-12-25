@@ -1,5 +1,6 @@
 import { Radio, Bot } from "lucide-react";
 
+
 // Generate delivery information from actual ball data
 function getBallDescription(ball) {
   if (ball.wickets > 0) {
@@ -69,10 +70,7 @@ function getBallIndicator(ball) {
 function LiveFeed({ balls = [] }) {
   return (
     <div className="live-feed">
-      <div className="feed-heading">
-        <Radio size={20} aria-hidden="true" />
-        <h2>Ball-by-Ball Updates</h2>
-      </div>
+
 
       {balls.length === 0 ? (
         <div className="feed-empty">
@@ -81,8 +79,13 @@ function LiveFeed({ balls = [] }) {
           <p>Ball-by-ball updates will appear here.</p>
         </div>
       ) : (
-        <div className="ball-timeline">
-          {balls.map((ball) => (
+        <div
+  className="ball-timeline"
+  role="region"
+  aria-label="Ball-by-ball updates"
+  tabIndex={0}
+>
+  {balls.map((ball) => (
             <article className="ball-entry" key={ball.seq}>
               <div
   className={`delivery-indicator ${getBallIndicator(ball).type}`}
@@ -96,17 +99,19 @@ function LiveFeed({ balls = [] }) {
                   Ball #{ball.seq} · Over {ball.overNumber + 1}
                 </p>
 
-                <h3>{getBallDescription(ball)}</h3>
-
-                <p className="delivery-players">
-                  {ball.bowlerName || "Unknown bowler"} to{" "}
-                  {ball.batterName || "Unknown batter"}
-                </p>
+                <h3 className="delivery-title">
+  {ball.bowlerName || "Unknown bowler"} to{" "}
+  {ball.batterName || "Unknown batter"}
+  {" · "}
+  <span className={`delivery-text ${getBallIndicator(ball).type}`}>
+    {getBallDescription(ball)}
+  </span>
+</h3>
 
                 {ball.commentary && (
                   <div className="ai-commentary">
                     <div className="commentary-label">
-                      <Bot size={15} aria-hidden="true" />
+                      <Bot size={12} aria-hidden="true" />
                       <span>AI Commentary</span>
                     </div>
 

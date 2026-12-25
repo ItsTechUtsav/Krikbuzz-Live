@@ -73,5 +73,13 @@ function authorizeRoles(...allowedRoles) {
     next();
   };
 }
+// Allow guests while identifying authenticated users
+function optionalAuthenticate(req, res, next) {
+  if (!req.headers.authorization) {
+    return next();
+  }
 
-module.exports = { authenticate, authorizeRoles };
+  return authenticate(req, res, next);
+}
+
+module.exports = { authenticate, authorizeRoles, optionalAuthenticate };

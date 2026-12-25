@@ -70,6 +70,7 @@ async function askMatch(matchSlug, question) {
   const innings = await prisma.innings.findFirst({
     where: {
       matchId: match.id,
+      cycleNumber: match.cycleNumber,
       inningsNumber: match.currentInnings,
     },
     select: {
