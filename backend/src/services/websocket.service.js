@@ -1,24 +1,20 @@
-
 const { WebSocketServer, WebSocket } = require("ws");
 const { URL } = require("url");
 const prisma = require("../config/database");
 const { findMatchByIdOrSlug } = require("./match.service");
 
-// Store connected fans separately for each match
 const matchClients = new Map();
 
 const MAX_QUEUED_BALLS = 1000;
 const MAX_QUEUED_CHAT_MESSAGES = 500;
 const MAX_QUEUED_COMMENTARIES = 500;
 
-// Send one ball to a connected client
 function sendBall(ws, ball) {
   if (ws.readyState !== WebSocket.OPEN) {
     return;
   }
 
-  // Check if the client has too much unsent data
-  const MAX_BUFFER_SIZE = 1024 * 1024; // 1 MB
+  const MAX_BUFFER_SIZE = 1024 * 1024;
 
   if (ws.bufferedAmount > MAX_BUFFER_SIZE) {
     console.log("Slow client detected. Closing connection.");
@@ -32,11 +28,10 @@ function sendBall(ws, ball) {
       seq: ball.seq,
       sentAt: Date.now(),
       ball,
-    })
+    }),
   );
 }
 
-// Send a new ball to all fans of a match
 function broadcastBall(matchId, ball) {
   const clients = matchClients.get(matchId);
 
@@ -46,14 +41,14 @@ function broadcastBall(matchId, ball) {
 
   for (const client of clients) {
     if (!client.ready) {
-      // Protect replay queue from unlimited growth
       if (client.queue.length >= MAX_QUEUED_BALLS) {
-        console.log("WebSocket replay queue limit reached. Closing slow client.");
+        console.log(
+          "WebSocket replay queue limit reached. Closing slow client.",
+        );
         client.ws.close(1013, "Replay queue exceeded. Please reconnect.");
         continue;
       }
 
-      // Queue balls while old balls are being replayed
       client.queue.push(ball);
     } else {
       sendBall(client.ws, ball);
@@ -61,7 +56,6 @@ function broadcastBall(matchId, ball) {
   }
 }
 
-// Send one chat message to a connected client
 function sendChatMessage(ws, message) {
   if (ws.readyState !== WebSocket.OPEN) {
     return;
@@ -79,11 +73,10 @@ function sendChatMessage(ws, message) {
     JSON.stringify({
       type: "chat",
       message,
-    })
+    }),
   );
 }
 
-// Send AI commentary to a connected client
 function sendCommentary(ws, commentary) {
   if (ws.readyState !== WebSocket.OPEN) {
     return;
@@ -101,11 +94,10 @@ function sendCommentary(ws, commentary) {
     JSON.stringify({
       type: "commentary",
       ...commentary,
-    })
+    }),
   );
 }
 
-// Broadcast AI commentary to all fans of a match
 function broadcastCommentary(matchId, commentary) {
   const clients = matchClients.get(matchId);
 
@@ -128,7 +120,6 @@ function broadcastCommentary(matchId, commentary) {
   }
 }
 
-// Broadcast a chat message to all fans of a match
 function broadcastChatMessage(matchId, message) {
   const clients = matchClients.get(matchId);
 
@@ -151,16 +142,18 @@ function broadcastChatMessage(matchId, message) {
   }
 }
 
-// Attach WebSocket to the existing HTTP server
 function setupWebSocket(server) {
   const wss = new WebSocketServer({ noServer: true });
+  let isClosing = false;
 
   server.on("upgrade", async (request, socket, head) => {
+    if (isClosing) {
+      socket.destroy();
+      return;
+    }
+
     try {
-      const requestUrl = new URL(
-        request.url,
-        `http://${request.headers.host}`
-      );
+      const requestUrl = new URL(request.url, `http://${request.headers.host}`);
 
       if (requestUrl.pathname !== "/ws") {
         socket.destroy();
@@ -179,19 +172,18 @@ function setupWebSocket(server) {
       ) {
         socket.write(
           "HTTP/1.1 400 Bad Request\r\n" +
-          "connection: close\r\n" +
-          "content-length: 0\r\n" +
-          "\r\n"
+            "connection: close\r\n" +
+            "content-length: 0\r\n" +
+            "\r\n",
         );
 
         socket.destroy();
         return;
       }
 
-      // Find the match using its public slug
       const match = await findMatchByIdOrSlug(matchSlug);
 
-      if (!match) {
+      if (!match || isClosing || socket.destroyed) {
         socket.destroy();
         return;
       }
@@ -206,7 +198,6 @@ function setupWebSocket(server) {
   });
 
   wss.on("connection", async (ws, matchId, since) => {
-    // Mark the connection as alive
     ws.isAlive = true;
 
     ws.on("pong", () => {
@@ -241,7 +232,6 @@ function setupWebSocket(server) {
     });
 
     try {
-      // Capture the latest saved sequence number
       const latestBall = await prisma.ball.findFirst({
         where: { matchId },
         orderBy: { seq: "desc" },
@@ -250,16 +240,19 @@ function setupWebSocket(server) {
 
       const highWaterMark = latestBall ? latestBall.seq : 0;
 
-      // Reject a sequence number that is ahead of the latest saved ball
       if (since > highWaterMark) {
         ws.close(1008, "Invalid sequence number");
         return;
       }
 
-      // Fetch and send missed balls in batches of 100
+      // Replay missed balls in batches of 100
       let lastSentSeq = since;
 
       while (lastSentSeq < highWaterMark) {
+        if (isClosing || ws.readyState !== WebSocket.OPEN) {
+          return;
+        }
+
         const missedBalls = await prisma.ball.findMany({
           where: {
             matchId,
@@ -271,50 +264,52 @@ function setupWebSocket(server) {
           orderBy: { seq: "asc" },
           take: 100,
           include: {
-  innings: {
-    select: {
-      inningsNumber: true,
-      cycleNumber: true,
-      battingTeam: true,
-      bowlingTeam: true,
-    },
-  },
-  commentary: {
-    select: {
-      commentary: true,
-      status: true,
-    },
-  },
-},
+            innings: {
+              select: {
+                inningsNumber: true,
+                cycleNumber: true,
+                battingTeam: true,
+                bowlingTeam: true,
+              },
+            },
+            commentary: {
+              select: {
+                commentary: true,
+                status: true,
+              },
+            },
+          },
         });
 
-        // Stop when no more missed balls are available
+        if (isClosing || ws.readyState !== WebSocket.OPEN) {
+          return;
+        }
+
         if (missedBalls.length === 0) {
           break;
         }
 
-        // Send this batch in sequence order
         for (const ball of missedBalls) {
           const { commentary, innings, ...ballData } = ball;
 
-const formattedBall = {
-  ...ballData,
-  inningsNumber: innings.inningsNumber,
-  cycleNumber: innings.cycleNumber,
-  battingTeam: innings.battingTeam,
-  bowlingTeam: innings.bowlingTeam,
-  commentary:
-    commentary?.status === "COMPLETED"
-      ? commentary.commentary
-      : null,
-};
+          const formattedBall = {
+            ...ballData,
+            inningsNumber: innings.inningsNumber,
+            cycleNumber: innings.cycleNumber,
+            battingTeam: innings.battingTeam,
+            bowlingTeam: innings.bowlingTeam,
+            commentary:
+              commentary?.status === "COMPLETED" ? commentary.commentary : null,
+          };
 
           sendBall(ws, formattedBall);
           lastSentSeq = ball.seq;
         }
       }
 
-      // Send new balls that arrived during replay
+      if (isClosing || ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
       client.queue.sort((a, b) => a.seq - b.seq);
 
       for (const ball of client.queue) {
@@ -323,20 +318,17 @@ const formattedBall = {
         }
       }
 
-      // Deliver chat messages received during ball replay
       for (const message of client.chatQueue) {
         sendChatMessage(ws, message);
       }
 
       client.chatQueue = [];
 
-      // Deliver commentary generated during ball replay
       for (const commentary of client.commentaryQueue) {
         sendCommentary(ws, commentary);
       }
 
       client.commentaryQueue = [];
-
       client.queue = [];
       client.ready = true;
     } catch (error) {
@@ -345,23 +337,23 @@ const formattedBall = {
     }
   });
 
-  // Check connected clients every 30 seconds
+  // WebSocket heartbeat
   const heartbeatInterval = setInterval(() => {
     for (const client of wss.clients) {
       if (client.isAlive === false) {
-        // Client did not respond to the previous ping
         client.terminate();
         continue;
       }
 
-      // Wait for the client's Pong response
       client.isAlive = false;
       client.ping();
     }
   }, 30000);
 
-  // Gracefully close WebSocket connections
+  // Graceful shutdown
   function closeWebSocket() {
+    isClosing = true;
+
     return new Promise((resolve) => {
       clearInterval(heartbeatInterval);
 

@@ -3,7 +3,7 @@ const MATCH_CONFIG = {
   ballsPerOver: 6,
   maxWickets: 10,
   maxOversPerBowler: 2,
-  ballIntervalMs: 3000,
+  ballIntervalMs: 2500,
 };
 
 const TEAMS = {
