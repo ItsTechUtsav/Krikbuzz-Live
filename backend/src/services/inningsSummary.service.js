@@ -2,8 +2,7 @@ const prisma = require("../config/database");
 const { getInningsContext } = require("./matchStats.service");
 const { generateInningsSummary } = require("./gemini.service");
 
-// Generate and persist a completed innings summary
-async function createInningsSummary(inningsId) {
+async function createInningsSummary(inningsId, { retryFailed = false } = {}) {
   const context = await getInningsContext(inningsId);
 
   if (context.status !== "COMPLETED") {
@@ -12,7 +11,6 @@ async function createInningsSummary(inningsId) {
 
   let summary;
 
-  // Create only one summary record per innings
   try {
     summary = await prisma.inningsSummary.create({
       data: {
@@ -21,32 +19,57 @@ async function createInningsSummary(inningsId) {
       },
     });
   } catch (error) {
-    if (error.code === "P2002") {
-      // A summary already exists for this innings
+    if (error.code !== "P2002") {
+      throw error;
+    }
+
+    const existing = await prisma.inningsSummary.findUnique({
+      where: { inningsId },
+    });
+
+    if (!existing) {
+      throw error;
+    }
+
+    if (existing.status !== "FAILED" || !retryFailed) {
+      return existing;
+    }
+
+    // Atomically claim a failed summary for retry
+    const claimed = await prisma.inningsSummary.updateMany({
+      where: {
+        id: existing.id,
+        status: "FAILED",
+      },
+      data: {
+        status: "PENDING",
+        failureReason: null,
+        highlights: [],
+      },
+    });
+
+    if (claimed.count !== 1) {
       return prisma.inningsSummary.findUnique({
-        where: {
-          inningsId,
-        },
+        where: { inningsId },
       });
     }
 
-    throw error;
+    summary = existing;
   }
 
   try {
     const highlights = await generateInningsSummary(context);
 
-    const completedSummary =
-      await prisma.inningsSummary.update({
-        where: {
-          id: summary.id,
-        },
-        data: {
-          highlights,
-          status: "COMPLETED",
-          failureReason: null,
-        },
-      });
+    const completedSummary = await prisma.inningsSummary.update({
+      where: {
+        id: summary.id,
+      },
+      data: {
+        highlights,
+        status: "COMPLETED",
+        failureReason: null,
+      },
+    });
 
     console.log("AI innings summary generated:", {
       inningsId,
@@ -78,7 +101,6 @@ async function createInningsSummary(inningsId) {
   }
 }
 
-// Retrieve the saved summary of an innings
 async function getInningsSummary(inningsId) {
   return prisma.inningsSummary.findUnique({
     where: {
