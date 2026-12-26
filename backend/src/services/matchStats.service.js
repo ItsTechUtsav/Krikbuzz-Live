@@ -323,6 +323,39 @@ function buildInningsContext(innings, balls) {
     orderedBalls
   );
 
+  // Build a complete delivery timeline for match analysis
+const legalBallsByOver = new Map();
+
+const deliveryTimeline = orderedBalls.map((ball) => {
+  const legalBallsBefore =
+    legalBallsByOver.get(ball.overNumber) || 0;
+
+  const ballNumber = legalBallsBefore + 1;
+
+  if (ball.isLegal) {
+    legalBallsByOver.set(
+      ball.overNumber,
+      legalBallsBefore + 1
+    );
+  }
+
+  return {
+    seq: ball.seq,
+    over: ball.overNumber + 1,
+    ballNumber,
+    batterName: ball.batterName,
+    bowlerName: ball.bowlerName,
+    batterRuns: ball.batterRuns,
+    extraRuns: ball.extraRuns,
+    totalRuns: ball.totalRuns,
+    extraType: ball.extraType,
+    wickets: ball.wickets,
+    dismissedPlayer: ball.dismissedPlayer,
+    dismissalType: ball.dismissalType,
+    isLegal: ball.isLegal,
+  };
+});
+
   return {
     inningsId: innings.id,
     inningsNumber: innings.inningsNumber,
@@ -336,6 +369,7 @@ function buildInningsContext(innings, balls) {
     bowling,
     overs,
     fallOfWickets,
+    deliveryTimeline,
 
     recentDeliveries: orderedBalls.slice(-12).map((ball) => ({
       seq: ball.seq,
@@ -404,31 +438,46 @@ async function getInningsContext(inningsId) {
 
 // Build the context of the current match cycle
 async function getCurrentMatchContext(matchIdentifier) {
-  const match = await findMatchByIdOrSlug(matchIdentifier);
+  // Read match and innings from the same database snapshot
+const { match, inningsRecords } = await prisma.$transaction(
+  async (tx) => {
+    const match = await findMatchByIdOrSlug(
+      matchIdentifier,
+      tx
+    );
 
-  if (!match) {
-    const error = new Error("Match not found");
-    error.statusCode = 404;
-    throw error;
-  }
+    if (!match) {
+      const error = new Error("Match not found");
+      error.statusCode = 404;
+      throw error;
+    }
 
-  // Retrieve only innings belonging to the selected cycle
-  const inningsRecords = await prisma.innings.findMany({
-    where: {
-      matchId: match.id,
-      cycleNumber: match.cycleNumber,
-    },
-    orderBy: {
-      inningsNumber: "asc",
-    },
-    include: {
-      balls: {
-        orderBy: {
-          seq: "asc",
+    const inningsRecords = await tx.innings.findMany({
+      where: {
+        matchId: match.id,
+        cycleNumber: match.cycleNumber,
+      },
+      orderBy: {
+        inningsNumber: "asc",
+      },
+      include: {
+        balls: {
+          orderBy: {
+            seq: "asc",
+          },
         },
       },
-    },
-  });
+    });
+
+    return {
+      match,
+      inningsRecords,
+    };
+  },
+  {
+    isolationLevel: "RepeatableRead",
+  }
+);
 
   const innings = inningsRecords.map((record) => {
     const { balls, ...inningsInfo } = record;
