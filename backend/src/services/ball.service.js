@@ -336,6 +336,7 @@ async function createBall(matchId, ballData) {
   battingTeam: innings.battingTeam,
   bowlingTeam: innings.bowlingTeam,
   commentary: null,
+  inningsCompleted,
 };
   });
 }

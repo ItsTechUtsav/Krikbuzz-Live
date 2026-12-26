@@ -2269,3 +2269,88 @@
   }
 
 }
+
+
+/* AI Innings Highlights */
+
+.innings-highlights {
+  min-width: 0;
+  margin-top: 12px;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.innings-highlights-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: #102b4c;
+}
+
+.innings-highlights-heading svg {
+  flex-shrink: 0;
+  color: #1c426b;
+}
+
+.innings-highlights-heading h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.innings-highlights p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.innings-highlights-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.innings-highlights-list li {
+  position: relative;
+  padding: 10px 12px 10px 25px;
+  background: #f4f6f8;
+  border-radius: 6px;
+  color: #172b40;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.innings-highlights-list li::before {
+  position: absolute;
+  top: 17px;
+  left: 12px;
+  width: 5px;
+  height: 5px;
+  background: #1c426b;
+  border-radius: 50%;
+  content: "";
+}
+
+@media (min-width: 768px) {
+  .innings-highlights {
+    padding: 18px;
+  }
+
+  .innings-highlights-heading h3 {
+    font-size: 16px;
+  }
+
+  .innings-highlights p,
+  .innings-highlights-list li {
+    font-size: 14px;
+  }
+}

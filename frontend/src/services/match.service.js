@@ -5,6 +5,7 @@ export function getMatches() {
   return apiRequest("/api/matches");
 }
 
+
 // Get balls after the given sequence number
 export function getBalls(matchId, since = 0) {
   return apiRequest(
@@ -100,5 +101,11 @@ export function getMatchHistoryDetails(
 ) {
   return apiRequest(
     `/api/matches/${encodeURIComponent(matchId)}/history/${encodeURIComponent(cycleNumber)}`
+  );
+}
+
+export async function getInningsSummary(matchId, inningsId) {
+  return apiRequest(
+    `/matches/${encodeURIComponent(matchId)}/innings/${encodeURIComponent(inningsId)}/summary`
   );
 }

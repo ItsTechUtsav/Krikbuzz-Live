@@ -77,9 +77,69 @@ async function moderateChatMessage(message) {
   return result.allowed;
 }
 
+// Generate three highlights from completed innings data
+async function generateInningsSummary(context) {
+  if (context.status !== "COMPLETED") {
+    throw new Error("Cannot summarize an incomplete innings");
+  }
+
+  const summaryData = {
+    battingTeam: context.battingTeam,
+    bowlingTeam: context.bowlingTeam,
+    inningsNumber: context.inningsNumber,
+    stats: context.stats,
+    batting: context.batting,
+    bowling: context.bowling,
+    overs: context.overs,
+    fallOfWickets: context.fallOfWickets,
+  };
+
+  const prompt = [
+    "You are a professional cricket match analyst.",
+    "Generate exactly three short highlights of this completed innings.",
+    "Use only the supplied innings statistics.",
+    "Focus on the team score, standout players, and important moments.",
+    "Do not invent statistics, partnerships, events, or match results.",
+    "Do not predict future outcomes.",
+    "Write in simple, natural English.",
+    "Each highlight must be a single sentence under 30 words.",
+    'Return JSON only: {"highlights": ["...", "...", "..."]}',
+    "",
+    `Innings data: ${JSON.stringify(summaryData)}`,
+  ].join("\n");
+
+  const response = await ai.models.generateContent({
+    model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    contents: prompt,
+    config: {
+      responseMimeType: "application/json",
+    },
+  });
+
+  const result = JSON.parse(response.text);
+
+  if (
+    !Array.isArray(result.highlights) ||
+    result.highlights.length !== 3 ||
+    result.highlights.some(
+      (highlight) =>
+        typeof highlight !== "string" ||
+        !highlight.trim() ||
+        highlight.trim().split(/\s+/).length >= 30
+    )
+  ) {
+    throw new Error("Invalid AI innings summary response");
+  }
+
+  return result.highlights.map(
+    (highlight) => highlight.trim()
+  );
+}
+
 module.exports = {
   ai,
   generateAIResponse,
   moderateChatMessage,
   generateBallCommentary,
+  generateInningsSummary,
 };

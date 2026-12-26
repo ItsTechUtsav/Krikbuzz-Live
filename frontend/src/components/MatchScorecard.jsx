@@ -3,6 +3,7 @@ import { History } from "lucide-react";
 
 import Scorecard from "./Scorecard";
 import useMatchHistory from "../hooks/useMatchHistory";
+import InningsHighlights from "./InningsHighlights";
 
 import {
   calculateBattingStats,
@@ -90,11 +91,12 @@ function MatchScorecard({
       }
 
       return {
-        inningsNumber: number,
-        battingTeam: inningsBalls[0].battingTeam,
-        balls: inningsBalls,
-        ...summarizeLiveInnings(inningsBalls),
-      };
+  id: inningsBalls[0].inningsId,
+  inningsNumber: number,
+  battingTeam: inningsBalls[0].battingTeam,
+  balls: inningsBalls,
+  ...summarizeLiveInnings(inningsBalls),
+};
     })
     .filter(Boolean);
 
@@ -112,6 +114,12 @@ function MatchScorecard({
     null;
 
   const scorecardBalls = activeInnings?.balls ?? [];
+
+  const activeInningsId =
+  activeInnings?.id ??
+  activeInnings?.inningsId ??
+  scorecardBalls[0]?.inningsId ??
+  null;
 
   function handleMatchChange(event) {
     const value = event.target.value;
@@ -273,6 +281,11 @@ function MatchScorecard({
             bowlers={calculateBowlingStats(scorecardBalls)}
             extras={calculateExtras(scorecardBalls)}
           />
+          <InningsHighlights
+  key={`${matchId}:${activeInningsId}`}
+  matchId={matchId}
+  inningsId={activeInningsId}
+/>
         </>
       )}
     </div>

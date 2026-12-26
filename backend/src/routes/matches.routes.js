@@ -21,6 +21,9 @@ const {
 } = require("../middleware/auth.middleware");
 
 const { simulateBall } = require("../services/simulator.service");
+const {
+  getInningsSummary,
+} = require("../services/inningsSummary.service");
 
 const router = express.Router();
 
@@ -80,6 +83,62 @@ router.get(
       );
 
       res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// GET /api/matches/:id/innings/:inningsId/summary
+router.get(
+  "/:id/innings/:inningsId/summary",
+  async (req, res, next) => {
+    try {
+      const { id, inningsId } = req.params;
+
+      // Validate innings UUID
+      const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      if (!uuidPattern.test(inningsId)) {
+        return res.status(400).json({
+          message: "Invalid innings ID",
+        });
+      }
+
+      // Verify match exists
+      const match = await findMatchByIdOrSlug(id);
+
+      if (!match) {
+        return res.status(404).json({
+          message: "Match not found",
+        });
+      }
+
+      // Verify innings belongs to the requested match
+      const innings = await prisma.innings.findFirst({
+        where: {
+          id: inningsId,
+          matchId: match.id,
+        },
+        select: {
+          id: true,
+          status: true,
+        },
+      });
+
+      if (!innings) {
+        return res.status(404).json({
+          message: "Innings not found",
+        });
+      }
+
+      const summary = await getInningsSummary(innings.id);
+
+      return res.status(200).json({
+        inningsStatus: innings.status,
+        summary,
+      });
     } catch (error) {
       next(error);
     }

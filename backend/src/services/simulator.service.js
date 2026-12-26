@@ -3,6 +3,7 @@ const { createBall } = require("./ball.service");
 const { broadcastBall } = require("./websocket.service");
 const { createBallCommentary } = require("./commentary.service");
 const { MATCH_CONFIG } = require("../config/cricket.config");
+const { createInningsSummary } = require("./inningsSummary.service");
 
 // Generate one random cricket delivery
 function generateDelivery() {
@@ -103,14 +104,25 @@ module.exports = {
 async function simulateBall(matchId) {
   const delivery = generateDelivery();
 
-  const ball = await createBall(matchId, delivery);
+  const { inningsCompleted, ...ball } = await createBall(
+    matchId,
+    delivery
+  );
 
-  // Broadcast only after the ball is saved
+  // Broadcast the ball immediately
   broadcastBall(matchId, ball);
 
+  // Generate ball commentary in the background
   createBallCommentary(ball).catch((error) => {
     console.error("Background commentary error:", error.message);
   });
+
+  // Generate summary only when an innings finishes
+  if (inningsCompleted) {
+    createInningsSummary(ball.inningsId).catch((error) => {
+      console.error("Background innings summary error:", error.message);
+    });
+  }
 
   return ball;
 }

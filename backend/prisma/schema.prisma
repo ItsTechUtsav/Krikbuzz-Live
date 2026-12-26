@@ -102,6 +102,7 @@ model Innings {
   balls       Ball[]
   overStates  OverState[]
   predictions Prediction[]
+  summary     InningsSummary?
 
   @@unique([matchId, cycleNumber, inningsNumber])
   @@index([matchId])
@@ -216,6 +217,24 @@ model BallCommentary {
   updatedAt     DateTime         @updatedAt @db.Timestamptz(6)
 
   ball Ball @relation(fields: [ballId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+// -------------------------
+// 9. INNINGS SUMMARIES
+// -------------------------
+
+model InningsSummary {
+  id            String           @id @default(uuid()) @db.Uuid
+  inningsId     String           @unique @db.Uuid
+  highlights    String[]         @default([])
+  status        CommentaryStatus @default(PENDING)
+  failureReason String?
+  createdAt     DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @db.Timestamptz(6)
+
+  innings Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
 
   @@index([status])
 }
