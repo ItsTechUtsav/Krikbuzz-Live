@@ -41,15 +41,15 @@ flowchart TD
     AI -. Configurable alternative .-> GEM[Google Gemini]
 ```
 
-| Layer | Responsibility |
-| --- | --- |
-| React | Presents scores, scorecards and fan interactions; tracks sequence and connection state. |
-| Express | REST contract, validation, authentication and business logic. |
-| WebSocket hub | Live broadcast, ordered replay and connection management. |
-| Simulator | Generates delivery outcomes and advances match state. |
-| PostgreSQL and Prisma | Durable data, relations, constraints and transactions. |
-| AI adapter | Model invocation for commentary, questions, moderation and highlights. |
-| Nginx / PM2 | Secure public routing and process lifecycle. |
+| Layer                 | Responsibility                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| React                 | Presents scores, scorecards and fan interactions; tracks sequence and connection state. |
+| Express               | REST contract, validation, authentication and business logic.                           |
+| WebSocket hub         | Live broadcast, ordered replay and connection management.                               |
+| Simulator             | Generates delivery outcomes and advances match state.                                   |
+| PostgreSQL and Prisma | Durable data, relations, constraints and transactions.                                  |
+| AI adapter            | Model invocation for commentary, questions, moderation and highlights.                  |
+| Nginx / PM2           | Secure public routing and process lifecycle.                                            |
 
 The frontend is deployed on Vercel and the persistent backend is deployed on EC2. This avoids relying on a short-lived serverless request to keep the simulator or long-lived connections active.
 
@@ -71,17 +71,17 @@ erDiagram
     INNINGS ||--o| INNINGS_SUMMARY : has
 ```
 
-| Prisma model | Important fields / constraints |
-| --- | --- |
-| User | `id`, unique `email`, `passwordHash`, `role`. |
-| Match | `id`, unique `slug`, teams, `currentInnings`, `cycleNumber`, status. |
-| Innings | `matchId`, `cycleNumber`, `inningsNumber`, teams, status; unique match/cycle/innings combination. |
-| Ball | `matchId`, `inningsId`, `seq`, runs, extras, wickets, player data, `isLegal`; unique match/sequence combination. |
-| OverState | `inningsId`, `overNumber`, status; one lifecycle record per innings/over. |
-| Prediction | `userId`, `matchId`, `inningsId`, `overNumber`, bucket, points; one prediction per user/innings/over. |
-| ChatMessage | `userId`, `matchId`, `cycleNumber`, text, creation time; cycle-specific retrieval. |
-| BallCommentary | Unique `ballId`, commentary, generation status and failure reason. |
-| InningsSummary | Unique `inningsId`, highlights array, generation status and failure reason. |
+| Prisma model   | Important fields / constraints                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| User           | `id`, unique `email`, `passwordHash`, `role`.                                                                    |
+| Match          | `id`, unique `slug`, teams, `currentInnings`, `cycleNumber`, status.                                             |
+| Innings        | `matchId`, `cycleNumber`, `inningsNumber`, teams, status; unique match/cycle/innings combination.                |
+| Ball           | `matchId`, `inningsId`, `seq`, runs, extras, wickets, player data, `isLegal`; unique match/sequence combination. |
+| OverState      | `inningsId`, `overNumber`, status; one lifecycle record per innings/over.                                        |
+| Prediction     | `userId`, `matchId`, `inningsId`, `overNumber`, bucket, points; one prediction per user/innings/over.            |
+| ChatMessage    | `userId`, `matchId`, `cycleNumber`, text, creation time; cycle-specific retrieval.                               |
+| BallCommentary | Unique `ballId`, commentary, generation status and failure reason.                                               |
+| InningsSummary | Unique `inningsId`, highlights array, generation status and failure reason.                                      |
 
 The ER diagram is a logical view. The authoritative field definitions and constraints are in [prisma/schema.prisma](backend/prisma/schema.prisma).
 
@@ -130,12 +130,12 @@ The server registers the client, establishes a replay high-water mark and retrie
 ```mermaid
 sequenceDiagram
     participant F as Fan
-    participant W as WebSocket server
+    participant W as WebSocket Server
     participant D as PostgreSQL
     participant S as Simulator
 
     F->>W: Connect with since=105
-    Note over W: Register client; queue new live events
+    Note over W: Register client and queue new live events
     W->>D: Read latest persisted sequence H
     W->>D: Fetch missed deliveries through H
     S->>D: Commit new ball
@@ -176,12 +176,12 @@ The rate limiter is in memory and applies per authenticated user within one back
 
 ## 6. AI Pipeline
 
-| Feature | Input | Output and persistence |
-| --- | --- | --- |
-| Commentary | Stored delivery outcome | Short text stored in BallCommentary and separately broadcast. |
-| Ask Match | Fan question and computed match statistics | Grounded answer returned through the REST API. |
-| Moderation | Fan text | Validated allow/block decision before storage. |
-| Highlights | Completed innings statistics | Three short strings stored in InningsSummary. |
+| Feature    | Input                                      | Output and persistence                                        |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------- |
+| Commentary | Stored delivery outcome                    | Short text stored in BallCommentary and separately broadcast. |
+| Ask Match  | Fan question and computed match statistics | Grounded answer returned through the REST API.                |
+| Moderation | Fan text                                   | Validated allow/block decision before storage.                |
+| Highlights | Completed innings statistics               | Three short strings stored in InningsSummary.                 |
 
 The adapter selects Bedrock or Gemini through `AI_PROVIDER`. The deployment uses the Bedrock Converse API with Nova 2 Lite and instance-role credentials.
 
@@ -201,31 +201,31 @@ The evaluator's published fan login has no administrative rights.
 
 ## 8. Design Trade-offs
 
-| Decision | Reason | Trade-off |
-| --- | --- | --- |
-| Single long-running backend | Simple deployment and persistent WebSocket connections | Single process is a failure point and a scaling bottleneck. |
-| PostgreSQL as source of truth | Transactions, durable history and reliable ball replay | Database reads and retained history increase with traffic and time. |
-| Monotonic sequences and replay | Fans can recover after disconnection | Large replay requests require retained data and careful synchronization. |
-| In-memory WebSocket registry | Efficient broadcast for the current demo | Different backend instances cannot share connections without event distribution. |
-| Transactional prediction locks | Fair scoring and duplicate prevention | High concurrency can increase lock contention. |
+| Decision                        | Reason                                                    | Trade-off                                                                          |
+| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Single long-running backend     | Simple deployment and persistent WebSocket connections    | Single process is a failure point and a scaling bottleneck.                        |
+| PostgreSQL as source of truth   | Transactions, durable history and reliable ball replay    | Database reads and retained history increase with traffic and time.                |
+| Monotonic sequences and replay  | Fans can recover after disconnection                      | Large replay requests require retained data and careful synchronization.           |
+| In-memory WebSocket registry    | Efficient broadcast for the current demo                  | Different backend instances cannot share connections without event distribution.   |
+| Transactional prediction locks  | Fair scoring and duplicate prevention                     | High concurrency can increase lock contention.                                     |
 | Async AI after ball persistence | AI latency does not directly block recorded score updates | Commentary or highlights can arrive late or fail; model outputs may be inaccurate. |
-| DB-backed commentary recovery | Retries stale generation without duplicate rows | A dedicated durable AI queue would be more robust across worker failures. |
-| Latest 10 cycles in the UI | Keeps the scorecard selector manageable | UI filtering does not delete older records; storage needs monitoring. |
-| Vercel frontend + EC2 backend | Fast frontend delivery and persistent backend | Backend DNS, uptime and cloud costs must be managed independently. |
+| DB-backed commentary recovery   | Retries stale generation without duplicate rows           | A dedicated durable AI queue would be more robust across worker failures.          |
+| Latest 10 cycles in the UI      | Keeps the scorecard selector manageable                   | UI filtering does not delete older records; storage needs monitoring.              |
+| Vercel frontend + EC2 backend   | Fast frontend delivery and persistent backend             | Backend DNS, uptime and cloud costs must be managed independently.                 |
 
 The EC2 hostname is based on its public IP. Address changes can require updating DNS and routing. The continuous simulator also consumes AI inference and database resources even when there are no active fans.
 
 ## 9. Validation Evidence
 
-| Observed test | Result |
-| --- | --- |
-| Local synchronized fan-out | 50 clients, 500 deliveries, 10 ms max fan-out spread, zero gaps and duplicates. |
-| Production secure WSS fan-out | 50 clients, 500 deliveries, 40 ms max fan-out spread, zero gaps and duplicates. |
-| Local reconnect | Six missed balls recovered after 15 seconds offline, followed by three live balls. |
-| Prediction consistency | Concurrent conflict, scoring and leaderboard checks passed. |
-| AI features | Representative model responses, persisted data and commentary recovery tested. |
-| Production REST | Health, authentication, match progression, prediction window, history, leaderboard and Ask Match verified; fan admin request returned 403. |
-| Final browser walkthrough | Incognito UI and user-facing feature checks completed. |
+| Observed test                 | Result                                                                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Local synchronized fan-out    | 50 clients, 500 deliveries, 10 ms max fan-out spread, zero gaps and duplicates.                                                            |
+| Production secure WSS fan-out | 50 clients, 500 deliveries, 40 ms max fan-out spread, zero gaps and duplicates.                                                            |
+| Local reconnect               | Six missed balls recovered after 15 seconds offline, followed by three live balls.                                                         |
+| Prediction consistency        | Concurrent conflict, scoring and leaderboard checks passed.                                                                                |
+| AI features                   | Representative model responses, persisted data and commentary recovery tested.                                                             |
+| Production REST               | Health, authentication, match progression, prediction window, history, leaderboard and Ask Match verified; fan admin request returned 403. |
+| Final browser walkthrough     | Incognito UI and user-facing feature checks completed.                                                                                     |
 
 The production fan-out benchmark measures relative receipt spread among synchronized clients on one test machine. It does not establish absolute network latency worldwide or prove capacity at 100,000 concurrent fans.
 

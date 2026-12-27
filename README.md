@@ -90,20 +90,6 @@ A recovery service reclaims stale pending commentary records. A unique record pe
 
 The recorded statistics are authoritative. Generated text is validated where applicable, but natural-language output is not guaranteed to be free of mistakes.
 
-### AI Usage Log
-
-| AI use during development      | What it helped with                                                                                    | How it was checked                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| ChatGPT — planning             | Requirement breakdown, API design and architecture decisions                                           | Compared suggestions with the brief.                                           |
-| ChatGPT — coding and debugging | Code suggestions, WebSocket synchronization, transaction handling, React components and AI integration | Applied and tested changes locally.                                            |
-| ChatGPT — testing              | Test commands and concurrent request scenarios                                                         | Ran tests against the actual backend and database.                             |
-| ChatGPT — deployment           | EC2, IAM, Nginx, PM2 and Vercel guidance                                                               | Executed deployment and verified the live system.                              |
-| ChatGPT — documentation        | README and architecture documentation                                                                  | Reviewed against the implementation and observed test results.                 |
-| Google Gemini                  | Initial runtime AI integration                                                                         | Tested AI features during development.                                         |
-| Amazon Bedrock                 | Current runtime AI provider for all four features                                                      | Tested actual responses, database persistence and the deployed Ask Match flow. |
-
-The application was developed with AI assistance. Match rules, prediction points, authorization and sequence handling are application logic, not model decisions.
-
 ## 🛠️ Tech Stack
 
 | Area            | Technology                                  |
