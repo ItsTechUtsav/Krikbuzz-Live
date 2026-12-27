@@ -290,8 +290,6 @@ The AI service layer supports:
 
 The provider can be selected using environment variables without changing the core match-processing logic.
 
-Amazon Bedrock runtime verification is currently pending AWS account activation.
-
 ---
 
 ## 🛠️ Technology Stack
