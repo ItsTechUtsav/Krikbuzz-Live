@@ -14,20 +14,21 @@ Built for the India AI Open Full-Stack Developer challenge. The cricket matches 
 
 ## 🚀 Features
 
-| Feature                       | Status         | What it does                                                                                  |
-| ----------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
-| Live match simulation         | ✅ Implemented | Continuously runs T10 matches with legal deliveries, extras, wickets and innings transitions. |
-| Live scoreboard and scorecard | ✅ Implemented | Displays scores, batting, bowling, run rates, targets and chase information.                  |
-| Ball-by-ball feed             | ✅ Implemented | Streams deliveries over WebSockets and attaches AI commentary when available.                 |
-| Reconnection and replay       | ✅ Implemented | Recovers missed deliveries using sequence numbers.                                            |
-| Next-over predictions         | ✅ Implemented | Accepts one prediction per fan per open over and awards points on completion.                 |
-| Leaderboard                   | ✅ Implemented | Ranks fans by their recorded prediction points.                                               |
-| Fan chat                      | ✅ Implemented | Provides cycle-specific chat, AI moderation and rate limiting.                                |
-| Ask Match                     | ✅ Implemented | Answers questions using recorded match statistics.                                            |
-| Innings highlights            | ✅ Implemented | Generates three highlights per completed innings and stores them for later viewing.           |
-| Match history                 | ✅ Implemented | Shows the latest 10 completed match cycles with scorecards and available highlights.          |
-| Authentication                | ✅ Implemented | Supports signup, login and role-based authorization.                                          |
-| Mobile-first interface        | ✅ Implemented | Provides a responsive match centre for desktop and mobile.                                    |
+| Feature                        | Status         | What it does                                                                                  |
+| ------------------------------ | -------------- | --------------------------------------------------------------------------------------------- |
+| Live match simulation          | ✅ Implemented | Continuously runs T10 matches with legal deliveries, extras, wickets and innings transitions. |
+| Live scoreboard and scorecard  | ✅ Implemented | Displays scores, batting, bowling, run rates, targets and chase information.                  |
+| Ball-by-ball feed              | ✅ Implemented | Streams deliveries over WebSockets and attaches AI commentary when available.                 |
+| Reconnection and replay        | ✅ Implemented | Recovers missed deliveries using sequence numbers.                                            |
+| Next-over predictions          | ✅ Implemented | Accepts one prediction per fan per open over and awards points on completion.                 |
+| Leaderboard                    | ✅ Implemented | Ranks fans by their recorded prediction points.                                               |
+| Fan chat                       | ✅ Implemented | Provides cycle-specific chat, AI moderation and rate limiting.                                |
+| Ask Match                      | ✅ Implemented | Answers questions using recorded match statistics.                                            |
+| Voice Ask Match                | ✅ Implemented | Supports voice questions and audio playback through the browser's Web Speech API.             |
+| Innings highlights             | ✅ Implemented | Generates three highlights per completed innings and stores them for later viewing.           |
+| Match history                  | ✅ Implemented | Shows the latest 10 completed match cycles with scorecards and available highlights.          |
+| Authentication                 | ✅ Implemented | Supports signup, login and role-based authorization.                                          |
+| Mobile-first interface         | ✅ Implemented | Provides a responsive match centre for desktop and mobile.                                    |
 
 ## 🏗️ Architecture at a Glance
 
