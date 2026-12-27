@@ -2398,3 +2398,77 @@
     padding: 8px;
   }
 }
+
+.voice-button,
+.voice-play-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-button {
+  margin-left: auto;
+}
+
+.voice-button:hover:not(:disabled),
+.voice-play-button:hover {
+  background: #e8eef5;
+}
+
+.voice-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.voice-button.listening {
+  color: #b91c1c;
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.voice-play-button {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.voice-status,
+.voice-error {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.voice-status {
+  color: var(--primary);
+}
+
+.voice-error {
+  color: #b91c1c;
+}
+
+.ask-form-footer {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .voice-button {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .voice-play-button {
+    padding: 4px 8px;
+  }
+}
