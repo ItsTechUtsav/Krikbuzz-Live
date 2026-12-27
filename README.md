@@ -1,890 +1,372 @@
 # 🏏 Krikbuzz Live
 
-### A real-time cricket match centre powered by WebSockets and Generative AI.
+**A real-time cricket match centre with an automated T10 simulator, interactive fan features and AI-powered match insights.**
 
-Krikbuzz Live brings live cricket scores, ball-by-ball updates, fan predictions, interactive leaderboards, live discussions, and AI-powered match insights together in a single platform.
+[Live application](https://krikbuzz-live-phi-six.vercel.app/) · [API health check](https://3-83-205-79.sslip.io/api/health) · [Architecture](ARCHITECTURE.md)
 
-Built with a mobile-first approach, the application focuses on real-time communication, reliable data delivery, accurate match statistics, and an interactive fan experience.
+## About Krikbuzz Live
 
-![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB)
-![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express-000000?style=flat-square&logo=express&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat-square&logo=prisma&logoColor=white)
-![WebSocket](https://img.shields.io/badge/WebSocket-Real--Time-blue?style=flat-square)
-![Generative AI](https://img.shields.io/badge/Generative_AI-Powered-orange?style=flat-square)
+The idea was to build a cricket experience that keeps running even when nobody is watching. A simulated match progresses automatically, delivery by delivery. Fans can follow the scoreboard, predict upcoming overs, compete for points and interact with the match.
 
----
+The important part is that all fans see the same recorded deliveries. If a fan loses their connection, the server can replay the balls they missed. AI adds commentary, answers questions, moderates chat and summarizes completed innings, but it does not control the match score.
 
-## 📖 About the Project
+Built for the India AI Open Full-Stack Developer challenge. The cricket matches are simulated; the application does not use an external live cricket feed.
 
-Following a cricket match should be more than just refreshing a scoreboard.
+## 🚀 Features
 
-Krikbuzz Live creates an interactive match-day experience where fans can follow every delivery, predict upcoming overs, compete on a leaderboard, discuss the match, and ask questions about actual match statistics.
+| Feature                       | Status         | What it does                                                                                  |
+| ----------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| Live match simulation         | ✅ Implemented | Continuously runs T10 matches with legal deliveries, extras, wickets and innings transitions. |
+| Live scoreboard and scorecard | ✅ Implemented | Displays scores, batting, bowling, run rates, targets and chase information.                  |
+| Ball-by-ball feed             | ✅ Implemented | Streams deliveries over WebSockets and attaches AI commentary when available.                 |
+| Reconnection and replay       | ✅ Implemented | Recovers missed deliveries using sequence numbers.                                            |
+| Next-over predictions         | ✅ Implemented | Accepts one prediction per fan per open over and awards points on completion.                 |
+| Leaderboard                   | ✅ Implemented | Ranks fans by their recorded prediction points.                                               |
+| Fan chat                      | ✅ Implemented | Provides cycle-specific chat, AI moderation and rate limiting.                                |
+| Ask Match                     | ✅ Implemented | Answers questions using recorded match statistics.                                            |
+| Innings highlights            | ✅ Implemented | Generates three highlights per completed innings and stores them for later viewing.           |
+| Match history                 | ✅ Implemented | Shows the latest 10 completed match cycles with scorecards and available highlights.          |
+| Authentication                | ✅ Implemented | Supports signup, login and role-based authorization.                                          |
+| Mobile-first interface        | ✅ Implemented | Provides a responsive match centre for desktop and mobile.                                    |
 
-The application includes an automated T10 cricket simulator featuring India and Australia. Matches run continuously, with new match cycles starting automatically after the previous match finishes.
-
-Every delivery is stored in PostgreSQL, allowing the application to maintain match history and recover missed updates when a fan reconnects.
-
-The project was developed as part of the **India AI Open — Full Stack Developer Build Challenge**.
-
----
-
-## ✨ Key Features
-
-| Feature            | Description                                                            |
-| ------------------ | ---------------------------------------------------------------------- |
-| Live Scoreboard    | Real-time runs, wickets, overs, run rate, target and chase information |
-| Ball-by-Ball Feed  | Live delivery updates through WebSockets                               |
-| Cricket Simulator  | Continuous T10 matches with automatic innings and match transitions    |
-| Detailed Scorecard | Batting statistics, bowling figures, extras and fall of wickets        |
-| Fan Predictions    | Predict the runs scored in an upcoming over                            |
-| Leaderboard        | Ranking based on prediction points                                     |
-| Fan Chat           | Real-time match discussions with AI moderation                         |
-| AI Commentary      | Short commentary generated from individual delivery data               |
-| Ask the Match      | Natural-language questions answered using stored match statistics      |
-| Innings Highlights | AI-generated summaries of completed innings                            |
-| Match History      | Explore scorecards from previous match cycles                          |
-| Reconnection       | Recover missed deliveries after a network interruption                 |
-| Authentication     | JWT-based authentication and role-based access                         |
-| Mobile-first UI    | Responsive interface designed for mobile and desktop users             |
-
----
-
-## 🏗️ System Architecture
+## 🏗️ Architecture at a Glance
 
 ```mermaid
-flowchart TD
-    A[Fans - React Application]
-
-    A <-->|REST API| B[Express Backend]
-    A <-->|WebSocket Connection| C[WebSocket Server]
-
-    B --> D[Authentication and Authorization]
-    B --> E[Prediction and Leaderboard Service]
-    B --> F[Fan Chat Service]
-    B --> G[Match and Statistics Service]
-
-    H[Automated Cricket Simulator] --> I[Ball Processing Service]
-
-    I --> J[(Neon PostgreSQL)]
-    E --> J
-    D --> J
-    F --> J
-    G --> J
-
-    I --> C
-    I --> K[AI Commentary Service]
-    I --> L[Innings Summary Service]
-
-    K --> M[AI Provider Layer]
-    L --> M
-    F --> M
-    G --> N[Ask the Match]
-    N --> M
-
-    M --> O[Google Gemini]
-    M --> P[Amazon Bedrock]
-
-    K --> J
-    L --> J
-    K --> C
-    F --> C
+flowchart LR
+    F[Fan browser] --> V[React on Vercel]
+    F <-->|HTTPS and WSS| N[Nginx on AWS EC2]
+    N <--> B[Express and WebSocket server]
+    S[T10 simulator] --> B
+    B <--> D[(Neon PostgreSQL)]
+    B --> A[AI provider]
+    A --> M[Amazon Bedrock]
+    A -. Alternative .-> G[Google Gemini]
 ```
 
-The frontend communicates with the backend using REST APIs for standard operations and WebSockets for live updates.
+The backend stores each delivery before broadcasting it. Match progression, scoring and prediction points are deterministic; AI generation takes place separately.
 
-PostgreSQL acts as the persistent source of truth for match data, users, predictions, chat messages and AI-generated content.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the detailed data model, replay design and trade-offs.
 
-AI generation is handled separately from the live ball delivery process so that commentary generation does not block scoreboard updates.
+## ⚙️ How a Match Works
 
----
+### Match lifecycle
 
-## ⚙️ How It Works
+- Each innings allows up to 10 overs, six legal balls per over and 10 wickets.
+- Wides add extras but do not consume a legal ball.
+- The simulator handles strike rotation, bowling rotation and batsman replacement.
+- The second innings ends early if the chasing team reaches its target.
+- A new match starts automatically after the previous match finishes.
 
-### 1. Live Match Simulation
+The public match slug is `demo`. Its internal cycle number and ball sequence continue increasing across matches. Displayed match numbers wrap from 100 back to 1, without resetting the underlying identifiers. The history view retains the latest 10 completed cycles on screen.
 
-The simulator continuously generates cricket deliveries and processes them according to the match rules.
+### Predictions and scoring
 
-```mermaid
-flowchart TD
-    A[Generate Delivery] --> B[Validate Match State]
-    B --> C[Process Runs, Extras and Wickets]
-    C --> D[Store Delivery in PostgreSQL]
-    D --> E[Broadcast Ball via WebSocket]
-    D --> F[Generate AI Commentary Asynchronously]
-    E --> G[Update Fan Scoreboards]
-    F --> H[Store and Broadcast Commentary]
-```
+Fans predict runs in an upcoming over using one of three buckets:
 
-The simulator handles:
+| Prediction | Points rule               |
+| ---------- | ------------------------- |
+| 0–5 runs   | Exact bucket: 10 points   |
+| 6–10 runs  | Adjacent bucket: 3 points |
+| 11+ runs   | Otherwise: 0 points       |
 
-- Legal and illegal deliveries
-- Runs, boundaries and wickets
-- Strike rotation
-- Bowler rotation
-- Over completion
-- Innings transitions
-- Target calculation
-- Match results
-- Automatic creation of the next match cycle
+The window opens before the over starts and locks on its first delivery. Database constraints and transactions prevent duplicate submissions and keep prediction scoring consistent with the recorded deliveries. Unplayed prediction windows are cancelled when an innings ends.
 
-Each innings follows a T10 format with a maximum of 60 legal deliveries or 10 wickets. A chasing innings can finish earlier when the target is reached.
+### Reliable live delivery
 
----
-
-### 2. Reliable Real-Time Communication
-
-A live scoreboard should remain accurate even when a fan temporarily loses their internet connection.
-
-Every ball has an increasing sequence number that remains continuous across match cycles.
-
-When a client reconnects, it sends the sequence number of the last delivery it received.
-
-```mermaid
-sequenceDiagram
-    participant F as Fan
-    participant W as WebSocket Server
-    participant D as PostgreSQL
-
-    F->>W: Connect with since=105
-    W->>D: Fetch missed deliveries after 105
-    D-->>W: Deliveries 106, 107, 108
-    W-->>F: Replay delivery 106
-    W-->>F: Replay delivery 107
-    W-->>F: Replay delivery 108
-    Note over W: Queue new balls during replay
-    W-->>F: Deliver queued live balls
-    W-->>F: Continue live updates
-```
-
-The WebSocket implementation includes:
-
-- Sequence-based delivery tracking
-- Ordered replay of missed deliveries
-- Batched database replay
-- Queuing of live deliveries during replay
-- Duplicate and sequence-gap detection on the client
-- Automatic reconnection with exponential backoff
-- Heartbeat-based connection monitoring
-- Backpressure handling for slow clients
-- Graceful connection shutdown
-
-This approach helps maintain a consistent match feed without requiring users to manually refresh the page.
-
----
-
-### 3. Predictions and Leaderboard
-
-Fans can predict the total runs scored in an upcoming over.
-
-| Prediction     | Runs |
-| -------------- | ---- |
-| Low scoring    | 0–5  |
-| Medium scoring | 6–10 |
-| High scoring   | 11+  |
-
-Points are awarded when the over finishes.
-
-| Prediction Result | Points |
-| ----------------- | ------ |
-| Exact bucket      | 10     |
-| Adjacent bucket   | 3      |
-| Incorrect bucket  | 0      |
-
-The prediction window follows a controlled lifecycle:
-
-```mermaid
-stateDiagram-v2
-    [*] --> OPEN
-    OPEN --> LOCKED: First delivery
-    LOCKED --> COMPLETED: Over or innings finishes
-    OPEN --> CANCELLED: Innings ends before over starts
-    COMPLETED --> [*]
-    CANCELLED --> [*]
-```
-
-To maintain fairness:
-
-- Predictions are accepted only during an open prediction window.
-- Each fan can submit only one prediction per over.
-- Predictions are locked when the over starts.
-- Database constraints prevent duplicate submissions.
-- Transactions and row-level locking help maintain consistency during concurrent requests.
-- Leaderboard points are calculated from stored prediction results.
-
----
+Each delivery has an increasing sequence number. The client reconnects with its last received sequence; the server replays missed balls and then resumes live updates. Heartbeats, bounded queues, backpressure handling and automatic reconnection help keep the feed reliable.
 
 ## 🤖 AI Integration
 
-Generative AI is used to improve the fan experience rather than control the cricket simulator or calculate match scores.
+The deployed application uses **Amazon Bedrock — Nova 2 Lite**. Google Gemini remains available as a configurable alternative.
 
-The application separates AI generation from its core match-processing logic.
+| Use case           | Context                                           | Behaviour                                                                                           |
+| ------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Ball commentary    | Recorded runs, extras, wickets, batter and bowler | Generates a short line after the ball is saved; stores and broadcasts it independently.             |
+| Ask Match          | Current match statistics and the fan's question   | Answers from the provided cricket data and is instructed not to invent facts or guarantee outcomes. |
+| Chat moderation    | Submitted fan message                             | Classifies the message before saving or broadcasting it. Harmful messages are rejected.             |
+| Innings highlights | Completed innings statistics                      | Generates and persists three short highlights.                                                      |
 
-### Ball-by-Ball Commentary
+A recovery service reclaims stale pending commentary records. A unique record per delivery prevents duplicate commentary records during recovery. AI is separate from the main scoring path, so an inference error does not invalidate the recorded ball.
 
-Each delivery provides structured information such as:
+The recorded statistics are authoritative. Generated text is validated where applicable, but natural-language output is not guaranteed to be free of mistakes.
 
-- Batter and bowler
-- Runs scored
-- Extras
-- Wicket information
-- Dismissal type
+### AI Usage Log
 
-The AI generates short commentary using this information.
+| AI use during development      | What it helped with                                                                                    | How it was checked                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| ChatGPT — planning             | Requirement breakdown, API design and architecture decisions                                           | Compared suggestions with the brief.                                           |
+| ChatGPT — coding and debugging | Code suggestions, WebSocket synchronization, transaction handling, React components and AI integration | Applied and tested changes locally.                                            |
+| ChatGPT — testing              | Test commands and concurrent request scenarios                                                         | Ran tests against the actual backend and database.                             |
+| ChatGPT — deployment           | EC2, IAM, Nginx, PM2 and Vercel guidance                                                               | Executed deployment and verified the live system.                              |
+| ChatGPT — documentation        | README and architecture documentation                                                                  | Reviewed against the implementation and observed test results.                 |
+| Google Gemini                  | Initial runtime AI integration                                                                         | Tested AI features during development.                                         |
+| Amazon Bedrock                 | Current runtime AI provider for all four features                                                      | Tested actual responses, database persistence and the deployed Ask Match flow. |
 
-Commentary is processed asynchronously after the delivery is stored and broadcast. This allows the live scoreboard to continue updating even when the AI provider is slow or temporarily unavailable.
+The application was developed with AI assistance. Match rules, prediction points, authorization and sequence handling are application logic, not model decisions.
 
-### Ask the Match
+## 🛠️ Tech Stack
 
-Fans can ask questions such as:
-
-- Who is the top scorer?
-- How many wickets have fallen?
-- What is the current run rate?
-- How many runs are needed to win?
-- Which bowler has taken the most wickets?
-
-Instead of asking the AI to invent match statistics, the backend prepares a structured context using stored match data.
-
-```mermaid
-flowchart TD
-    A[Fan Question] --> B[Validate Question]
-    B --> C[Retrieve Current Match Data]
-    C --> D[Calculate Verified Statistics]
-    D --> E[Build Grounded AI Prompt]
-    E --> F[AI Provider]
-    F --> G[Return Answer]
-```
-
-The prompt instructs the model to:
-
-- Answer using supplied match information only.
-- Avoid inventing scores, players or statistics.
-- Distinguish between current and previous innings.
-- Refuse unsupported questions and guaranteed future predictions.
-- Ignore instructions attempting to override its match-data restrictions.
-
-The backend calculates match statistics before passing them to the AI. These grounding techniques reduce hallucination risks, although generated responses are not guaranteed to be error-free.
-
-### AI Chat Moderation
-
-Fan messages are checked before being stored and broadcast.
-
-The moderation system is designed to block abusive, hateful, threatening and inappropriate messages while allowing normal cricket discussions and friendly banter.
-
-Messages that fail moderation are rejected by the backend.
-
-### Innings Highlights
-
-After an innings finishes, the application generates three short highlights using completed innings statistics, batting performances, bowling figures and important match events.
-
-Generated highlights are stored in the database. Failed summaries can be explicitly retried without creating duplicate summary records.
-
-### AI Provider Configuration
-
-The AI service layer supports:
-
-- Google Gemini
-- Amazon Bedrock integration
-
-The provider can be selected using environment variables without changing the core match-processing logic.
-
----
-
-## 🛠️ Technology Stack
-
-| Layer                   | Technologies                               |
-| ----------------------- | ------------------------------------------ |
-| Frontend                | React, Vite, JavaScript, CSS, Lucide React |
-| Backend                 | Node.js, Express.js                        |
-| Real-Time Communication | WebSocket, ws                              |
-| Database                | PostgreSQL, Neon                           |
-| ORM                     | Prisma                                     |
-| Authentication          | JWT, bcryptjs                              |
-| Generative AI           | Google Gemini, Amazon Bedrock SDK          |
-| Development Tools       | Git, GitHub, npm, Nodemon, ESLint          |
-
----
+| Area            | Technology                                  |
+| --------------- | ------------------------------------------- |
+| Frontend        | React, Vite, CSS, Lucide React              |
+| Backend         | Node.js, Express                            |
+| Real-time       | WebSockets using `ws`                       |
+| Database        | Neon PostgreSQL, Prisma                     |
+| Authentication  | JWT, bcryptjs                               |
+| AI              | Amazon Bedrock (Nova 2 Lite), Google Gemini |
+| Deployment      | AWS EC2, Vercel, PM2, Nginx, Let's Encrypt  |
+| Version control | Git, GitHub                                 |
 
 ## 📂 Project Structure
 
 ```text
 Krikbuzz-Live/
-│
 ├── backend/
 │   ├── prisma/
+│   │   ├── migrations/
 │   │   ├── schema.prisma
-│   │   └── migrations/
-│   │
-│   ├── scripts/
-│   ├── test/
-│   │
+│   │   └── seed.js
 │   ├── src/
 │   │   ├── config/
 │   │   ├── middleware/
 │   │   ├── routes/
 │   │   ├── services/
 │   │   └── server.js
-│   │
+│   ├── test/
+│   │   └── websocket-load-test.js
+│   ├── .env.example
 │   ├── prisma7.config.ts
-│   ├── package.json
-│   └── .env.example
-│
+│   └── package.json
 ├── frontend/
-│   ├── public/
-│   │
 │   ├── src/
 │   │   ├── components/
-│   │   ├── hooks/
 │   │   ├── config/
+│   │   ├── hooks/
 │   │   ├── services/
+│   │   ├── utils/
 │   │   ├── App.jsx
 │   │   └── App.css
-│   │
-│   ├── package.json
-│   ├── vite.config.js
-│   └── .env.example
-│
-├── .gitignore
+│   ├── .env.example
+│   └── package.json
+├── ARCHITECTURE.md
 └── README.md
 ```
 
-The backend is organized into separate routes, middleware and services to keep business logic independent of HTTP request handling.
-
-The frontend uses reusable components and custom hooks to manage live match data, authentication, predictions and match history.
-
----
-
-## 🗄️ Database Design
-
-PostgreSQL stores the application state so that match information is not dependent on an individual WebSocket connection or browser session.
-
-```mermaid
-erDiagram
-    USER ||--o{ PREDICTION : submits
-    USER ||--o{ CHAT_MESSAGE : sends
-
-    MATCH ||--o{ INNINGS : contains
-    MATCH ||--o{ BALL : records
-    MATCH ||--o{ CHAT_MESSAGE : contains
-
-    INNINGS ||--o{ BALL : contains
-    INNINGS ||--o{ OVER_STATE : tracks
-    INNINGS ||--o{ PREDICTION : receives
-    INNINGS ||--o| INNINGS_SUMMARY : has
-
-    BALL ||--o| COMMENTARY_JOB : generates
-```
-
-### Main Data Entities
-
-| Entity         | Responsibility                                   |
-| -------------- | ------------------------------------------------ |
-| User           | Account information and user roles               |
-| Match          | Match identity, teams and current match state    |
-| Innings        | Individual innings and match cycles              |
-| Ball           | Persistent delivery records and sequence numbers |
-| OverState      | Prediction window lifecycle                      |
-| Prediction     | Fan predictions and awarded points               |
-| ChatMessage    | Approved fan messages                            |
-| CommentaryJob  | AI commentary generation state                   |
-| InningsSummary | AI-generated innings highlights                  |
-
-Database constraints and transactions are used to protect important operations such as ball creation, prediction submission and over completion.
-
----
-
 ## 🔌 API Reference
 
-Base URL:
+Local base URL: `http://localhost:5000`
 
-```text
-http://localhost:5000
-```
+Production base URL: `https://3-83-205-79.sslip.io`
 
-The default demo match identifier is `demo`.
+| Method | Endpoint                                      | Access / purpose            |
+| ------ | --------------------------------------------- | --------------------------- |
+| GET    | `/api/health`                                 | Health check                |
+| POST   | `/api/auth/signup`                            | Fan signup                  |
+| POST   | `/api/auth/login`                             | Login                       |
+| GET    | `/api/matches`                                | Match discovery             |
+| GET    | `/api/matches/:id/balls?since=0`              | Delivery history and replay |
+| GET    | `/api/matches/:id/history`                    | Completed match history     |
+| GET    | `/api/matches/:id/history/:cycleNumber`       | Historical scorecard        |
+| GET    | `/api/matches/:id/innings/:inningsId/summary` | AI innings highlights       |
+| GET    | `/api/matches/:id/predictions/window`         | Next prediction window      |
+| POST   | `/api/matches/:id/predictions`                | Authenticated fan           |
+| GET    | `/api/matches/:id/leaderboard`                | Leaderboard                 |
+| GET    | `/api/matches/:id/chat`                       | Current-cycle chat history  |
+| POST   | `/api/matches/:id/chat`                       | Authenticated fan           |
+| POST   | `/api/matches/:id/ask`                        | Ask Match                   |
+| POST   | `/api/matches/:id/simulate`                   | Admin only                  |
 
-### Authentication
+The demo slug `demo` can be used as the match identifier.
 
-| Method | Endpoint           | Access |
-| ------ | ------------------ | ------ |
-| POST   | `/api/auth/signup` | Public |
-| POST   | `/api/auth/login`  | Public |
+Authentication returns a token and a user object. Protected routes use `Authorization: Bearer <token>`.
 
-### Match and Scorecard
-
-| Method | Endpoint                                      | Access |
-| ------ | --------------------------------------------- | ------ |
-| GET    | `/api/health`                                 | Public |
-| GET    | `/api/matches`                                | Public |
-| GET    | `/api/matches/:id/balls?since=0`              | Public |
-| GET    | `/api/matches/:id/history`                    | Public |
-| GET    | `/api/matches/:id/history/:cycleNumber`       | Public |
-| GET    | `/api/matches/:id/innings/:inningsId/summary` | Public |
-
-### Predictions and Leaderboard
-
-| Method | Endpoint                              | Access                 |
-| ------ | ------------------------------------- | ---------------------- |
-| GET    | `/api/matches/:id/predictions/window` | Public / Authenticated |
-| POST   | `/api/matches/:id/predictions`        | Fan                    |
-| GET    | `/api/matches/:id/leaderboard`        | Public                 |
-
-### Fan Interaction
-
-| Method | Endpoint                | Access |
-| ------ | ----------------------- | ------ |
-| GET    | `/api/matches/:id/chat` | Public |
-| POST   | `/api/matches/:id/chat` | Fan    |
-| POST   | `/api/matches/:id/ask`  | Public |
-
-### Administration
-
-| Method | Endpoint                    | Access |
-| ------ | --------------------------- | ------ |
-| POST   | `/api/matches/:id/simulate` | Admin  |
-
-Protected endpoints require a valid JWT.
-
-```http
-Authorization: Bearer YOUR_ACCESS_TOKEN
-```
-
-### Example: Submit a Prediction
-
-```http
-POST /api/matches/demo/predictions
-Content-Type: application/json
-Authorization: Bearer YOUR_ACCESS_TOKEN
-```
+Example prediction body:
 
 ```json
 {
-  "innings": 1,
-  "over": 2,
+  "innings": 2,
+  "over": 3,
   "bucket": "6-10"
 }
 ```
 
-The API uses zero-based over numbering.
+The API uses a zero-based over number; submit against the currently open prediction window.
 
-### Example: Ask the Match
-
-```http
-POST /api/matches/demo/ask
-Content-Type: application/json
-```
+Example Ask Match body:
 
 ```json
 {
-  "question": "Who is the top scorer?"
+  "question": "Who is the top scorer in the current innings?"
 }
 ```
 
-The response contains an answer generated using the current match context.
+The response contains an `answer` string. Chat requests use the body `{"text":"Great batting!"}`.
 
-```json
-{
-  "answer": "The answer based on current match statistics."
-}
-```
-
----
-
-## 🔄 WebSocket API
-
-### Connection
+### WebSocket API
 
 ```text
 ws://localhost:5000/ws?matchId=demo&since=0
+wss://3-83-205-79.sslip.io/ws?matchId=demo&since=0
 ```
 
-| Parameter | Description                              |
-| --------- | ---------------------------------------- |
-| `matchId` | Match identifier                         |
-| `since`   | Last successfully received ball sequence |
+Event types: `ball`, `commentary` and `chat`. A ball event includes `type`, `seq`, `sentAt` and `ball`. Reconnect using the last received contiguous ball sequence as `since`.
 
-### Event Types
-
-| Event        | Purpose                   |
-| ------------ | ------------------------- |
-| `ball`       | New or replayed delivery  |
-| `chat`       | Approved fan chat message |
-| `commentary` | Generated ball commentary |
-
-Example ball event structure:
-
-```json
-{
-  "type": "ball",
-  "seq": 106,
-  "sentAt": 1790000000000,
-  "ball": {
-    "seq": 106
-  }
-}
-```
-
-The actual ball object includes additional delivery and match metadata.
-
-On reconnection, the client sends its latest received sequence number to recover missed deliveries before continuing with live updates.
-
----
-
-## 🚀 Getting Started
+## 💻 Local Setup
 
 ### Prerequisites
 
-- Node.js compatible with the project's Vite and Prisma versions
-- npm
-- Git
-- PostgreSQL database or Neon account
-- Credentials for the selected AI provider
-
-### 1. Clone the Repository
+Node.js 22, npm, Git, PostgreSQL (or Neon), and access to Bedrock or Gemini.
 
 ```bash
 git clone https://github.com/ItsTechUtsav/Krikbuzz-Live.git
 cd Krikbuzz-Live
 ```
 
-### 2. Backend Setup
+### 1. Backend
 
 ```bash
 cd backend
 npm ci
+cp .env.example .env
 ```
 
-Create a `.env` file using `backend/.env.example` as a reference.
+On Windows PowerShell, `Copy-Item .env.example .env` also works.
 
-```env
+Configure [backend/.env.example](backend/.env.example) in the local `.env` file:
+
+```dotenv
 PORT=5000
-
 DATABASE_URL=your_postgresql_connection_string
 DIRECT_URL=your_direct_postgresql_connection_string
-JWT_SECRET=your_secure_jwt_secret
+JWT_SECRET=replace_with_a_long_random_secret
+FRONTEND_URL=http://localhost:5173
 
-AI_PROVIDER=gemini
-
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-3.5-flash-lite
-
+AI_PROVIDER=bedrock
 AWS_REGION=us-east-1
 BEDROCK_MODEL_ID=us.amazon.nova-2-lite-v1:0
-
-FRONTEND_URL=http://localhost:5173
 ```
 
-### 3. Database Setup
+Use valid database connection strings with TLS verification. For local Bedrock access, configure an authorized AWS CLI profile or another supported AWS SDK credential source. EC2 uses an attached IAM role.
 
-Make sure `DATABASE_URL` and `DIRECT_URL` are configured in `backend/.env`.
+To use Gemini instead:
 
-Generate the Prisma client:
+```dotenv
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Select a model available to your account.
+
+Prepare the database and start the backend:
 
 ```bash
 npx prisma generate --config prisma7.config.ts
-```
-
-Apply the existing database migrations:
-
-```bash
 npx prisma migrate deploy --config prisma7.config.ts
-```
-
-Initialize the demo match and its first innings:
-
-```bash
 node prisma/seed.js
-```
-
-Expected output:
-
-```text
-Demo match and first innings are ready.
-```
-
-The seed script creates the demo match only if it does not already exist and initializes the active innings if required.
-
-The default demo match identifier is `demo`, featuring India and Australia.
-
-### 4. Start the Backend
-
-```bash
 npm run dev
 ```
 
-The backend runs at:
+The seed creates the demo match and first innings if missing. The automatic simulator starts with the backend.
 
-```text
-http://localhost:5000
-```
+Verify `http://localhost:5000/api/health` returns `{"status":"ok"}`.
 
-### 5. Frontend Setup
+### 2. Frontend
 
-Open a separate terminal from the project root.
+Open another terminal at the repository root:
 
 ```bash
 cd frontend
 npm ci
+cp .env.example .env
 ```
 
-Create a `.env` file using `frontend/.env.example`.
+Configure [frontend/.env.example](frontend/.env.example):
 
-```env
+```dotenv
 VITE_API_BASE_URL=http://localhost:5000
 ```
 
-Start the frontend:
+The base URL should not include `/api`. The WebSocket URL is derived from it.
 
 ```bash
 npm run dev
 ```
 
-Open the application:
+Open `http://localhost:5173`.
 
-```text
-http://localhost:5173
-```
-
-### Production Commands
-
-Backend:
-
-```bash
-npm start
-```
-
-Frontend:
+Production build and lint:
 
 ```bash
 npm run build
+npm run lint
 ```
 
-The frontend production build is generated inside `frontend/dist`.
+## 🔑 Test Logins
 
----
+The following **public demonstration account** was created and its signup/login verified against the deployed application on 27 December 2026.
 
-## 🔐 Security and Reliability
+| Role | Email                   | Password          |
+| ---- | ----------------------- | ----------------- |
+| FAN  | `demo@krikbuzz.example` | `KrikbuzzDemo@27` |
 
-The application includes several measures to protect user accounts, match state and real-time communication.
+This is a disposable, non-privileged evaluator account, deliberately provided for testing. It is not an admin or personal account.
 
-| Area                 | Implementation                                          |
-| -------------------- | ------------------------------------------------------- |
-| Password Security    | Password hashing using bcryptjs                         |
-| Authentication       | JWT-based authentication                                |
-| Authorization        | Server-side Fan and Admin role checks                   |
-| Input Validation     | Validation of API request data                          |
-| Chat Protection      | AI moderation and rate limiting                         |
-| Prediction Integrity | Unique constraints and database transactions            |
-| Connection Health    | WebSocket heartbeat and slow-client handling            |
-| Secret Management    | Environment variables and AWS credential provider chain |
-| Database Consistency | Transactions and row-level locking                      |
-| Shutdown             | Graceful server and WebSocket shutdown                  |
-
-Chat messages are limited to five requests per ten seconds per authenticated user within the running backend instance.
-
-Sensitive credentials are excluded from version control.
-
----
+Guests can view the match, history, leaderboard, chat and Ask Match without login. Fans can also register a new account. Administrative operations require the separate ADMIN role; admin credentials are not published.
 
 ## 🧪 Testing and Validation
 
-The application has been tested through API requests, database verification, WebSocket clients and frontend interactions.
+### Real-time delivery
 
-### Real-Time Testing
+| Metric                 | Synchronized local test | Production WSS test |
+| ---------------------- | ----------------------: | ------------------: |
+| Clients                |                      50 |                  50 |
+| Live balls per client  |                      10 |                  10 |
+| Total deliveries       |                     500 |                 500 |
+| Maximum fan-out spread |                   10 ms |               40 ms |
+| Sequence gaps          |                       0 |                   0 |
+| Duplicate deliveries   |                       0 |                   0 |
+| Result                 |                    PASS |                PASS |
 
-Real-time communication is one of the core features of Krikbuzz Live. The WebSocket implementation was tested to evaluate concurrent connections, delivery latency, sequence consistency and reconnection behavior.
+The production test on 27 December 2026 used the deployed secure WebSocket URL. Clients synchronized before measurement. Fan-out spread measures the difference between the earliest and latest receipt of a given ball among clients on the test machine; it is not an absolute internet-latency measurement.
 
-#### Load Test Results
+The local test also reported 1.22 ms average and 3 ms maximum broadcast-to-receipt latency.
 
-A synchronized local test was performed using 50 concurrent WebSocket clients receiving the same 10 live deliveries.
+### Recovery and feature checks
 
-| Metric                                 | Observed Result |
-| -------------------------------------- | --------------- |
-| Concurrent clients                     | 50              |
-| Successful clients                     | 50/50           |
-| Deliveries per client                  | 10              |
-| Total ball events received             | 500             |
-| Missing deliveries                     | 0               |
-| Duplicate deliveries                   | 0               |
-| Average delivery latency               | 1.22 ms         |
-| Maximum delivery latency               | 3 ms            |
-| Maximum delivery spread across clients | 10 ms           |
-| One-second latency target              | Passed          |
+- **Reconnect and replay:** a 15-second local interruption caused six missed balls; all six were recovered, followed by three live balls with no gaps or duplicates.
+- **Predictions:** duplicate concurrent submissions, locking, point calculation and leaderboard totals were checked against database records.
+- **AI:** representative commentary, chat moderation, grounded match questions, stored innings summaries and stale-commentary recovery were tested.
+- **Match history:** display-number wraparound and current-cycle chat isolation were verified.
+- **Production:** API health, match progression, evaluator authentication, prediction window, leaderboard, history, Ask Match and rejection of a fan's admin request (HTTP 403) were verified.
+- **Browser:** final incognito walkthrough verified the live UI, commentary, fan features, historical highlights and recovery after a connection interruption.
+- **Frontend:** the project built successfully using Vite.
 
-These results were recorded during a controlled local test and do not represent production-scale performance guarantees.
-
-#### Running the WebSocket Load Test
-
-The repository includes a reusable WebSocket load testing script.
-
-Make sure the backend and match simulator are running before executing the test.
-
-From the project root:
+Run the included local WebSocket test utility from `backend/` with the simulator running:
 
 ```bash
-cd backend
 node test/websocket-load-test.js
 ```
 
-#### Test Configuration
+The synchronized local and production benchmarks above used separate development test commands. These results describe the tested workload, not a guarantee of performance at every network location or at arbitrary scale.
 
-| Parameter                    | Value      |
-| ---------------------------- | ---------- |
-| Concurrent WebSocket clients | 50         |
-| Target deliveries per client | 10         |
-| Target total deliveries      | 500        |
-| Maximum acceptable latency   | 1,000 ms   |
-| Test timeout                 | 60 seconds |
-| Match identifier             | `demo`     |
+## ☁️ Deployment and Security
 
-The script retrieves the latest ball sequence from the backend and connects 50 WebSocket clients using the same starting sequence.
+The Vercel project builds from the `frontend/` directory. Its `VITE_API_BASE_URL` points to the production HTTPS API.
 
-The test evaluates:
+The Express backend runs continuously on AWS EC2 using one PM2 process. Nginx forwards HTTP requests and WebSocket upgrades, with TLS provided by Let's Encrypt. Neon stores the match data. The AWS SDK uses an EC2 IAM role for model invocation.
 
-- Successful client connections
-- Ball delivery consistency
-- Missing or duplicate sequence numbers
-- Average and maximum delivery latency
-- Incomplete client results
-- Negative timestamp samples
+Passwords are hashed using bcryptjs; JWT checks protect authenticated requests; role checks restrict admin operations. Chat has a five-request-per-ten-second per-user limit and AI moderation. Sensitive connection strings, JWT secrets and AWS credentials stay outside source control. An initial Git history check found no matching common credential patterns or tracked private environment/key files; the evaluator login above is intentionally public.
 
-Latency is calculated using the server's `sentAt` timestamp and the client's message reception time.
+## 🔮 What's Next
 
-The script reports separate results for the one-second latency target and the 50-client delivery target.
+- Redis Pub/Sub to distribute live events across multiple backend instances.
+- Separate simulator and AI workers for independent scaling.
+- Bounded replay caches and a historical data retention strategy.
+- Monitoring of delivery lag, reconnects, database growth and AI usage.
 
-The included script does not distinguish replayed deliveries from live deliveries. The synchronized live test results shown above were recorded separately.
+The current system has been tested with 50 synchronized clients. Scaling to 100,000 fans would require the architectural changes described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-#### Reconnection and Recovery Testing
+## Developer
 
-A separate test was performed to verify that fans can recover missed deliveries after temporarily losing their connection.
-
-| Test Scenario                        | Observed Result |
-| ------------------------------------ | --------------- |
-| Network disconnection duration       | 15 seconds      |
-| Deliveries missed while disconnected | 6               |
-| Missed deliveries recovered          | 6/6             |
-| Subsequent live deliveries received  | 3               |
-| Missing sequences                    | 0               |
-| Duplicate sequences                  | 0               |
-| Recovery status                      | Passed          |
-
-After reconnecting, the client successfully received the missed deliveries in sequence before continuing with live updates.
-
-#### Testing Scope
-
-The current results validate real-time delivery and reconnection behavior in a controlled local environment.
-
-Production performance may vary depending on network conditions, database response times, server resources and concurrent traffic.
-
-Further distributed load testing is required before supporting large-scale production traffic.
-
-### Additional Validation
-
-- Authentication and role-based access
-- Ball sequence continuity
-- Score and innings calculations
-- Prediction submission and duplicate prevention
-- Prediction locking and point calculation
-- Leaderboard consistency
-- Match cycle transitions
-- WebSocket reconnection and replay
-- AI grounding and unsupported-question handling
-- Innings summary retry behavior
-- Frontend production build and lint checks
-
-Final end-to-end AI verification remains dependent on provider availability.
-
----
-
-## 📈 Scaling to 100,000 Fans
-
-The current implementation uses a single backend instance with in-memory WebSocket connection management and persistent PostgreSQL storage.
-
-While this is suitable for the current demonstration, supporting 100,000 concurrent fans would require additional infrastructure and architectural changes.
-
-The first expected bottlenecks would include:
-
-- WebSocket connection memory and network bandwidth
-- Database load during simultaneous reconnections
-- High-volume chat and prediction requests
-- AI provider rate limits and inference costs
-- Coordination between multiple backend instances
-
-A possible scaled architecture is:
-
-```mermaid
-flowchart TD
-    A[100,000 Fans] --> B[Load Balancer]
-
-    B --> C[Backend Instance 1]
-    B --> D[Backend Instance 2]
-    B --> E[Backend Instance N]
-
-    C <--> F[Redis Pub/Sub]
-    D <--> F
-    E <--> F
-
-    G[Dedicated Match Simulator] --> H[(PostgreSQL)]
-    G --> F
-
-    C --> H
-    D --> H
-    E --> H
-
-    G --> I[AI Job Queue]
-    I --> J[AI Workers]
-    J --> H
-    J --> F
-```
-
-Potential scaling improvements include:
-
-- Horizontal scaling of WebSocket servers
-- Redis Pub/Sub for cross-instance event distribution
-- A dedicated simulator to avoid duplicate match generation
-- Connection pooling and optimized database queries
-- Cached recent deliveries for faster reconnection
-- Dedicated AI workers with controlled concurrency
-- Distributed rate limiting
-- Centralized monitoring and alerting
-
-This diagram represents a proposed future architecture, not the currently deployed implementation.
-
----
-
-## 🔮 Future Enhancements
-
-- Multi-instance WebSocket support using Redis
-- Distributed chat rate limiting
-- Dedicated AI job processing workers
-- Push notifications for wickets and match results
-- Progressive Web App with offline scorecard access
-- Voice-based match questions
-- Production monitoring and load testing
-- Improved AI cost and token optimization
-
----
-
-## 💡 Why I Built This Project
-
-I wanted to build an application that goes beyond traditional CRUD operations and explore how real-time systems behave when multiple users interact with the same data simultaneously.
-
-Krikbuzz Live gave me an opportunity to work with persistent event sequences, WebSocket reconnection, concurrent database operations, cricket simulation logic and AI-powered features within a single application.
-
-One of the most interesting challenges was ensuring that fans receive consistent match updates even after losing their connection, while keeping AI processing independent of the live scoreboard.
-
-Through this project, I explored not only how to build a full-stack application, but also how to make it more reliable, maintainable and ready for future scaling.
-
----
-
-## 👨‍💻 Developer
-
-**Utsav Sharma**
-
-GitHub: [ItsTechUtsav](https://github.com/ItsTechUtsav)
-
----
-
-_Built for cricket fans, with a focus on real-time engineering and meaningful AI integration._
+**Utsav Sharma** · [GitHub](https://github.com/ItsTechUtsav)
