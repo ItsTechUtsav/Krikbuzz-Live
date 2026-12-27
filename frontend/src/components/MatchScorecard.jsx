@@ -4,6 +4,7 @@ import { History } from "lucide-react";
 import Scorecard from "./Scorecard";
 import useMatchHistory from "../hooks/useMatchHistory";
 import InningsHighlights from "./InningsHighlights";
+import { getDisplayMatchNumber } from "../utils/matchNumber";
 
 import {
   calculateBattingStats,
@@ -62,14 +63,12 @@ function MatchScorecard({
 }) {
   const {
     history,
-    nextCursor,
     selectedCycle,
     details,
     historyLoading,
     detailsLoading,
     historyError,
     detailsError,
-    loadMore,
     selectMatch,
   } = useMatchHistory(matchId, cycleNumber);
 
@@ -151,7 +150,7 @@ function MatchScorecard({
         >
           <option value="live">
             Live Match
-            {cycleNumber ? ` #${cycleNumber}` : ""}
+            {cycleNumber ? ` #${getDisplayMatchNumber(cycleNumber)}` : ""}
           </option>
 
           {selectedCycle !== null &&
@@ -160,7 +159,7 @@ function MatchScorecard({
                 item.cycleNumber === selectedCycle
             ) && (
               <option value={selectedCycle}>
-                Match #{selectedCycle}
+                Match #{getDisplayMatchNumber(selectedCycle)}
               </option>
             )}
 
@@ -169,7 +168,7 @@ function MatchScorecard({
               key={item.cycleNumber}
               value={item.cycleNumber}
             >
-              Match #{item.cycleNumber} —{" "}
+              Match #{getDisplayMatchNumber(item.cycleNumber)} —{" "}
               {formatResult(item.result)}
             </option>
           ))}
@@ -188,17 +187,6 @@ function MatchScorecard({
           history.length === 0 && (
             <p>No completed matches yet.</p>
           )}
-
-        {nextCursor !== null && (
-          <button
-            type="button"
-            className="history-load-more"
-            onClick={loadMore}
-            disabled={historyLoading}
-          >
-            Load older matches
-          </button>
-        )}
       </section>
 
       {/* Historical scorecard loading and errors */}
@@ -216,8 +204,8 @@ function MatchScorecard({
           <section className="history-match-summary">
             <h3>
               {isLive
-                ? `Live Match #${cycleNumber ?? "--"}`
-                : `Match #${details.cycleNumber}`}
+                ? `Live Match #${getDisplayMatchNumber(cycleNumber)}`
+                : `Match #${getDisplayMatchNumber(details.cycleNumber)}`}
             </h3>
 
             {availableInnings.map((innings) => (

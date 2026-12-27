@@ -20,6 +20,7 @@ import { signup, login } from "./services/auth.service";
 import { sendChatMessage, askMatch } from "./services/match.service";
 import { useLiveMatch } from "./hooks/useLiveMatch";
 import { usePredictions } from "./hooks/usePredictions";
+import { getDisplayMatchNumber } from "./utils/matchNumber";
 
 const tabs = [
   { name: "Scorecard", icon: ClipboardList },
@@ -462,7 +463,7 @@ async function handleAskMatch(question) {
 
             <span>
               T10 · Demo Match
-              {cycleNumber ? ` #${cycleNumber}` : ""}
+              {cycleNumber ? ` #${getDisplayMatchNumber(cycleNumber)}` : ""}
             </span>
 
             <span
@@ -653,6 +654,7 @@ async function handleAskMatch(question) {
       )}
 
       <FanChat
+        cycleNumber={cycleNumber}
         compact={true}
   messages={chatMessages}
         isLoggedIn={Boolean(
@@ -721,7 +723,7 @@ async function handleAskMatch(question) {
 
     {predictionWindow && (
       <p>
-        Match #{predictionWindow.cycleNumber}
+        Match #{getDisplayMatchNumber(predictionWindow.cycleNumber)}
         {" · "}
         Innings {predictionWindow.innings}
       </p>
@@ -786,6 +788,7 @@ async function handleAskMatch(question) {
     )}
 
     <FanChat
+      cycleNumber={cycleNumber}
       messages={chatMessages}
       isLoggedIn={Boolean(
         user &&

@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { MessageSquare, Send } from "lucide-react";
+import { getDisplayMatchNumber } from "../utils/matchNumber";
 
 function FanChat({
   messages = [],
+  cycleNumber,
   isLoggedIn = false,
   isSending = false,
   onSend,
@@ -10,6 +12,15 @@ function FanChat({
   compact = false,
 }) {
   const [text, setText] = useState("");
+  const chatContainerRef = useRef(null);
+
+  useEffect(() => {
+    const container = chatContainerRef.current;
+
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages, cycleNumber]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -25,16 +36,10 @@ function FanChat({
     }
   }
 
-  const visibleMessages = compact
-    ? messages.slice(-3)
-    : messages;
+  const visibleMessages = compact ? messages.slice(-3) : messages;
 
   return (
-    <div
-      className={`fan-chat ${
-        compact ? "fan-chat-compact" : ""
-      }`}
-    >
+    <div className={`fan-chat ${compact ? "fan-chat-compact" : ""}`}>
       <div className="feed-heading">
         <MessageSquare
           size={compact ? 14 : 20}
@@ -45,19 +50,19 @@ function FanChat({
 
         {compact && (
           <span className="compact-chat-rate">
-            5 msgs / 10s
+            Demo Match #{getDisplayMatchNumber(cycleNumber)} | 5 msgs / 10s
           </span>
         )}
       </div>
 
       {!compact && (
         <p className="chat-rules">
-          Rate limit: 5 messages / 10 seconds
+          Demo Match #{getDisplayMatchNumber(cycleNumber)} | Rate limit: 5 messages / 10 seconds
         </p>
       )}
 
-      {/* Chat messages */}
       <div
+        ref={chatContainerRef}
         className="chat-messages"
         role="log"
         aria-label="Fan chat messages"
@@ -66,10 +71,7 @@ function FanChat({
         {visibleMessages.length === 0 ? (
           <div className="chat-empty">
             {!compact && (
-              <MessageSquare
-                size={30}
-                aria-hidden="true"
-              />
+              <MessageSquare size={30} aria-hidden="true" />
             )}
 
             <p>
@@ -80,10 +82,7 @@ function FanChat({
           </div>
         ) : (
           visibleMessages.map((message) => (
-            <article
-              className="chat-message"
-              key={message.id}
-            >
+            <article className="chat-message" key={message.id}>
               <strong>
                 {message.user?.name ?? "Fan"}
                 {compact ? ":" : ""}
@@ -95,18 +94,13 @@ function FanChat({
         )}
       </div>
 
-      {/* Chat error */}
       {error && (
         <p className="chat-error" role="alert">
           {error}
         </p>
       )}
 
-      {/* Message input */}
-      <form
-        className="chat-form"
-        onSubmit={handleSubmit}
-      >
+      <form className="chat-form" onSubmit={handleSubmit}>
         <input
           type="text"
           aria-label="Chat message"
@@ -116,12 +110,8 @@ function FanChat({
               : "Login to join the chat"
           }
           value={text}
-          onChange={(event) =>
-            setText(event.target.value)
-          }
-          disabled={
-            !isLoggedIn || isSending || !onSend
-          }
+          onChange={(event) => setText(event.target.value)}
+          disabled={!isLoggedIn || isSending || !onSend}
         />
 
         <button
@@ -144,8 +134,7 @@ function FanChat({
 
       {!compact && (
         <p className="moderation-note">
-          Messages are moderated by AI to keep the
-          chat respectful.
+          Messages are moderated by AI to keep the chat respectful.
         </p>
       )}
     </div>

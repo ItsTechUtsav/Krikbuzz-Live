@@ -5,13 +5,8 @@ import {
   getMatchHistoryDetails,
 } from "../services/match.service";
 
-export default function useMatchHistory(
-  matchId,
-  cycleNumber,
-  enabled = true
-) {
+export default function useMatchHistory(matchId, cycleNumber, enabled = true) {
   const [history, setHistory] = useState([]);
-  const [nextCursor, setNextCursor] = useState(null);
 
   const [selectedCycle, setSelectedCycle] = useState(null);
   const [details, setDetails] = useState(null);
@@ -24,7 +19,6 @@ export default function useMatchHistory(
 
   const historyRequestRef = useRef(0);
   const detailsRequestRef = useRef(0);
-  const loadingMoreRef = useRef(false);
 
   // Load latest completed matches
   useEffect(() => {
@@ -41,8 +35,11 @@ export default function useMatchHistory(
 
         if (requestId !== historyRequestRef.current) return;
 
-        setHistory(data.history ?? []);
-        setNextCursor(data.nextCursor ?? null);
+        const latestHistory = (data.history ?? [])
+          .sort((a, b) => b.cycleNumber - a.cycleNumber)
+          .slice(0, 10);
+
+        setHistory(latestHistory);
       } catch (error) {
         if (requestId !== historyRequestRef.current) return;
 
@@ -59,74 +56,31 @@ export default function useMatchHistory(
     return () => {
       clearTimeout(timer);
       historyRequestRef.current += 1;
-      loadingMoreRef.current = false;
     };
   }, [matchId, cycleNumber, enabled]);
 
-  // Load older completed matches
-  async function loadMore() {
+  useEffect(() => {
     if (
-      !matchId ||
-      !enabled ||
-      nextCursor === null ||
-      historyLoading ||
-      loadingMoreRef.current
+      selectedCycle !== null &&
+      Number.isSafeInteger(cycleNumber) &&
+      selectedCycle < cycleNumber - 10
     ) {
-      return;
+      const timer = setTimeout(() => {
+        detailsRequestRef.current += 1;
+
+        setSelectedCycle(null);
+        setDetails(null);
+        setDetailsError("");
+        setDetailsLoading(false);
+      }, 0);
+
+      return () => clearTimeout(timer);
     }
-
-    loadingMoreRef.current = true;
-
-    const requestId = ++historyRequestRef.current;
-
-    setHistoryLoading(true);
-    setHistoryError("");
-
-    try {
-      const data = await getMatchHistory(
-        matchId,
-        nextCursor
-      );
-
-      if (requestId !== historyRequestRef.current) return;
-
-      setHistory((previous) => {
-        const matches = new Map(
-          previous.map((match) => [
-            match.cycleNumber,
-            match,
-          ])
-        );
-
-        for (const match of data.history ?? []) {
-          matches.set(match.cycleNumber, match);
-        }
-
-        return Array.from(matches.values()).sort(
-          (a, b) => b.cycleNumber - a.cycleNumber
-        );
-      });
-
-      setNextCursor(data.nextCursor ?? null);
-    } catch (error) {
-      if (requestId !== historyRequestRef.current) return;
-
-      setHistoryError(error.message);
-    } finally {
-      if (requestId === historyRequestRef.current) {
-        setHistoryLoading(false);
-        loadingMoreRef.current = false;
-      }
-    }
-  }
+  }, [cycleNumber, selectedCycle]);
 
   // Load selected historical scorecard
   useEffect(() => {
-    if (
-      !matchId ||
-      !enabled ||
-      selectedCycle === null
-    ) {
+    if (!matchId || !enabled || selectedCycle === null) {
       return;
     }
 
@@ -138,10 +92,7 @@ export default function useMatchHistory(
       setDetails(null);
 
       try {
-        const data = await getMatchHistoryDetails(
-          matchId,
-          selectedCycle
-        );
+        const data = await getMatchHistoryDetails(matchId, selectedCycle);
 
         if (requestId !== detailsRequestRef.current) return;
 
@@ -177,14 +128,12 @@ export default function useMatchHistory(
 
   return {
     history,
-    nextCursor,
     selectedCycle,
     details,
     historyLoading,
     detailsLoading,
     historyError,
     detailsError,
-    loadMore,
     selectMatch,
   };
 }

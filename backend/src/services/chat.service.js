@@ -1,17 +1,14 @@
-
 const prisma = require("../config/database");
 const { moderateChatMessage } = require("./gemini.service");
 const { broadcastChatMessage } = require("./websocket.service");
 const { findMatchByIdOrSlug } = require("./match.service");
 
-// Create an application error with an HTTP status
 function createError(message, statusCode) {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
 }
 
-// Moderate and save a fan chat message
 async function createChatMessage(userId, matchSlug, text) {
   if (typeof text !== "string" || !text.trim()) {
     throw createError("Message text is required", 400);
@@ -25,36 +22,58 @@ async function createChatMessage(userId, matchSlug, text) {
     throw createError("Match not found", 404);
   }
 
-  // Check the message before saving it
   const allowed = await moderateChatMessage(cleanText);
 
   if (!allowed) {
     throw createError("Message blocked by AI moderation", 422);
   }
 
-  // Save only approved messages
-  const message = await prisma.chatMessage.create({
-    data: {
-      userId,
-      matchId: match.id,
-      text: cleanText,
-    },
-    include: {
-      user: {
-        select: {
-          id: true,
-          name: true,
+  const message = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM "Match"
+      WHERE id = ${match.id}::uuid
+      FOR UPDATE
+    `;
+
+    const currentMatch = await tx.match.findUnique({
+      where: {
+        id: match.id,
+      },
+      select: {
+        cycleNumber: true,
+      },
+    });
+
+    if (!currentMatch || currentMatch.cycleNumber !== match.cycleNumber) {
+      throw createError(
+        "Match has changed. Please send your message again.",
+        409,
+      );
+    }
+
+    return tx.chatMessage.create({
+      data: {
+        userId,
+        matchId: match.id,
+        cycleNumber: match.cycleNumber,
+        text: cleanText,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+          },
         },
       },
-    },
+    });
   });
+
   broadcastChatMessage(match.id, message);
 
   return message;
 }
 
-
-// Get recent chat messages for a match
 async function getChatMessages(matchSlug) {
   const match = await findMatchByIdOrSlug(matchSlug);
 
@@ -65,6 +84,7 @@ async function getChatMessages(matchSlug) {
   const messages = await prisma.chatMessage.findMany({
     where: {
       matchId: match.id,
+      cycleNumber: match.cycleNumber,
     },
     orderBy: {
       createdAt: "desc",
@@ -82,7 +102,6 @@ async function getChatMessages(matchSlug) {
 
   return messages.reverse();
 }
-
 
 module.exports = {
   createChatMessage,

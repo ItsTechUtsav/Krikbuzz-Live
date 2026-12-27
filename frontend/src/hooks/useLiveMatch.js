@@ -1,9 +1,11 @@
-
 import { useState, useEffect, useRef } from "react";
-import { getMatches, getBalls, getChatMessages } from "../services/match.service";
+import {
+  getMatches,
+  getBalls,
+  getChatMessages,
+} from "../services/match.service";
 import { WS_BASE_URL } from "../config/api";
 
-// Merge chat history and live messages without duplicates
 function mergeChatMessages(existing, incoming) {
   const messages = new Map();
 
@@ -14,12 +16,10 @@ function mergeChatMessages(existing, incoming) {
   }
 
   return Array.from(messages.values())
-    .sort(
-      (a, b) =>
-        new Date(a.createdAt) - new Date(b.createdAt)
-    )
+    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
     .slice(-100);
 }
+
 export function useLiveMatch() {
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
@@ -29,10 +29,10 @@ export function useLiveMatch() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [connectionStatus, setConnectionStatus] =
-    useState("connecting");
+  const [connectionStatus, setConnectionStatus] = useState("connecting");
 
   const lastSeqRef = useRef(0);
+  const currentCycleRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +42,7 @@ export function useLiveMatch() {
         const matchData = await getMatches();
 
         const demoMatch = matchData.matches.find(
-          (item) => item.slug === "demo"
+          (item) => item.slug === "demo",
         );
 
         if (!demoMatch) {
@@ -53,13 +53,13 @@ export function useLiveMatch() {
 
         if (cancelled) return;
 
-        // Store the last received ball sequence
         const initialBalls = ballData.balls;
+        const latestBall = initialBalls[initialBalls.length - 1];
 
-        lastSeqRef.current =
-          initialBalls.length > 0
-            ? initialBalls[initialBalls.length - 1].seq
-            : 0;
+        lastSeqRef.current = latestBall?.seq ?? 0;
+
+        currentCycleRef.current =
+          latestBall?.cycleNumber ?? demoMatch.cycleNumber;
 
         setBalls(initialBalls);
         setMatch(demoMatch);
@@ -81,7 +81,6 @@ export function useLiveMatch() {
     };
   }, []);
 
-  // Connect to the live match WebSocket
   useEffect(() => {
     if (!match) return;
 
@@ -89,6 +88,49 @@ export function useLiveMatch() {
     let reconnectTimer;
     let stopped = false;
     let reconnectDelay = 1000;
+    let chatRequestId = 0;
+
+    async function loadChatHistory() {
+      const requestId = ++chatRequestId;
+      const requestedCycle = currentCycleRef.current;
+
+      setChatLoading(true);
+
+      try {
+        const data = await getChatMessages(match.slug);
+
+        if (
+          stopped ||
+          requestId !== chatRequestId ||
+          requestedCycle !== currentCycleRef.current
+        ) {
+          return;
+        }
+
+        const currentMessages = (data.messages ?? []).filter(
+          (message) => message.cycleNumber === requestedCycle,
+        );
+
+        setChatMessages((previous) =>
+          mergeChatMessages(
+            previous.filter(
+              (message) => message.cycleNumber === requestedCycle,
+            ),
+            currentMessages,
+          ),
+        );
+
+        setChatError("");
+      } catch (error) {
+        if (!stopped && requestId === chatRequestId) {
+          setChatError(error.message);
+        }
+      } finally {
+        if (!stopped && requestId === chatRequestId) {
+          setChatLoading(false);
+        }
+      }
+    }
 
     function connect() {
       if (stopped) return;
@@ -96,36 +138,17 @@ export function useLiveMatch() {
       const matchId = encodeURIComponent(match.slug);
 
       socket = new WebSocket(
-        `${WS_BASE_URL}/ws?matchId=${matchId}&since=${lastSeqRef.current}`
+        `${WS_BASE_URL}/ws?matchId=${matchId}&since=${lastSeqRef.current}`,
       );
 
-      socket.onopen = async () => {
-  if (stopped) return;
+      socket.onopen = () => {
+        if (stopped) return;
 
-  setConnectionStatus("connected");
-  reconnectDelay = 1000;
+        setConnectionStatus("connected");
+        reconnectDelay = 1000;
 
-  // Load chat history on initial connection and reconnection
-  try {
-    const data = await getChatMessages(match.slug);
-
-    if (stopped) return;
-
-    setChatMessages((previous) =>
-      mergeChatMessages(previous, data.messages ?? [])
-    );
-
-    setChatError("");
-  } catch (error) {
-    if (!stopped) {
-      setChatError(error.message);
-    }
-  } finally {
-    if (!stopped) {
-      setChatLoading(false);
-    }
-  }
-};
+        void loadChatHistory();
+      };
 
       socket.onmessage = (event) => {
         if (stopped) return;
@@ -133,51 +156,49 @@ export function useLiveMatch() {
         try {
           const message = JSON.parse(event.data);
 
-      // Receive live fan chat messages
-if (message.type === "chat") {
-  const chatMessage = message.message;
+          if (message.type === "chat") {
+            const chatMessage = message.message;
 
-  if (
-    !chatMessage ||
-    typeof chatMessage.id !== "string" ||
-    typeof chatMessage.text !== "string"
-  ) {
-    return;
-  }
+            if (
+              !chatMessage ||
+              typeof chatMessage.id !== "string" ||
+              typeof chatMessage.text !== "string" ||
+              chatMessage.cycleNumber !== currentCycleRef.current
+            ) {
+              return;
+            }
 
-  setChatMessages((previous) =>
-    mergeChatMessages(previous, [chatMessage])
-  );
+            setChatMessages((previous) =>
+              mergeChatMessages(previous, [chatMessage]),
+            );
 
-  return;
-}
+            return;
+          }
 
-// Attach AI commentary to the corresponding ball
-if (message.type === "commentary") {
-  const { ballId, seq, commentary } = message;
+          if (message.type === "commentary") {
+            const { ballId, seq, commentary } = message;
 
-  if (
-    typeof ballId !== "string" ||
-    !Number.isSafeInteger(seq) ||
-    typeof commentary !== "string" ||
-    !commentary.trim()
-  ) {
-    return;
-  }
+            if (
+              typeof ballId !== "string" ||
+              !Number.isSafeInteger(seq) ||
+              typeof commentary !== "string" ||
+              !commentary.trim()
+            ) {
+              return;
+            }
 
-  setBalls((previousBalls) =>
-    previousBalls.map((ball) =>
-      ball.id === ballId && ball.seq === seq
-        ? { ...ball, commentary }
-        : ball
-    )
-  );
+            setBalls((previousBalls) =>
+              previousBalls.map((ball) =>
+                ball.id === ballId && ball.seq === seq
+                  ? { ...ball, commentary }
+                  : ball,
+              ),
+            );
 
-  return;
-}
+            return;
+          }
 
-// Process only ball events below
-if (message.type !== "ball") return;
+          if (message.type !== "ball") return;
 
           const { seq, ball } = message;
 
@@ -185,10 +206,8 @@ if (message.type !== "ball") return;
             return;
           }
 
-          // Ignore duplicate deliveries
           if (seq <= lastSeqRef.current) return;
 
-          // Reconnect if a delivery is missing
           if (seq !== lastSeqRef.current + 1) {
             socket.close();
             return;
@@ -196,10 +215,19 @@ if (message.type !== "ball") return;
 
           lastSeqRef.current = seq;
 
-          setBalls((previousBalls) => [
-            ...previousBalls,
-            ball,
-          ]);
+          if (
+            Number.isSafeInteger(ball.cycleNumber) &&
+            ball.cycleNumber !== currentCycleRef.current
+          ) {
+            currentCycleRef.current = ball.cycleNumber;
+
+            setChatMessages([]);
+            setChatError("");
+
+            void loadChatHistory();
+          }
+
+          setBalls((previousBalls) => [...previousBalls, ball]);
         } catch (error) {
           console.error("Invalid WebSocket message:", error);
         }
@@ -211,6 +239,8 @@ if (message.type !== "ball") return;
 
       socket.onclose = () => {
         if (stopped) return;
+
+        chatRequestId += 1;
 
         setConnectionStatus("reconnecting");
 
@@ -231,13 +261,13 @@ if (message.type !== "ball") return;
   }, [match]);
 
   return {
-  match,
-  balls,
-  isLoading,
-  error,
-  connectionStatus,
-  chatMessages,
-  chatError,
-  chatLoading,
-};
+    match,
+    balls,
+    isLoading,
+    error,
+    connectionStatus,
+    chatMessages,
+    chatError,
+    chatLoading,
+  };
 }
