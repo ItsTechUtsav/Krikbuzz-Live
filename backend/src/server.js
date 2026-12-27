@@ -14,10 +14,13 @@ const {
   stopSimulator,
 } = require("./services/simulator.service");
 const authRoutes = require("./routes/auth.routes");
+const {
+  startCommentaryRecovery,
+  stopCommentaryRecovery,
+} = require("./services/commentaryRecovery.service");
 
 const app = express();
 
-// Allow requests from the frontend
 app.use(
   cors({
     origin: process.env.FRONTEND_URL || "http://localhost:5173",
@@ -31,10 +34,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchesRoutes);
 app.use("/api/health", healthRoutes);
 
-// Handle unknown routes
 app.use(notFound);
-
-// Handle application errors
 app.use(errorHandler);
 
 const server = http.createServer(app);
@@ -46,17 +46,14 @@ let demoMatchId = null;
 
 async function startServer() {
   try {
-    // Check database connection
     await prisma.$connect();
     console.log("Neon PostgreSQL connected successfully");
 
-    // Find demo match before starting the HTTP server
     const demoMatch = await prisma.match.findUnique({
       where: { slug: "demo" },
       select: { id: true },
     });
 
-    // Start HTTP server and catch startup errors
     await new Promise((resolve, reject) => {
       const onError = (error) => {
         reject(error);
@@ -71,6 +68,8 @@ async function startServer() {
     });
 
     console.log(`Krikbuzz Live backend running on port ${PORT}`);
+
+    startCommentaryRecovery();
 
     if (demoMatch) {
       demoMatchId = demoMatch.id;
@@ -109,6 +108,8 @@ async function shutdown() {
   shutdownTimer.unref();
 
   try {
+    stopCommentaryRecovery();
+
     if (demoMatchId) {
       stopSimulator(demoMatchId);
     }

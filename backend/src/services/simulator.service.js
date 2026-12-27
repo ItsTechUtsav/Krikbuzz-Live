@@ -127,6 +127,12 @@ const activeSimulators = new Map();
 
 // Identify temporary database and network failures
 function isRetryableError(error) {
+  if (
+    error?.code === "P2028" &&
+    error.message?.includes("Unable to start a transaction")
+  ) {
+    return true;
+  }
   const retryableCodes = new Set([
     "P1001",
     "P1002",
