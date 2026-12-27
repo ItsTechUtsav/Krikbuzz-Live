@@ -49,7 +49,7 @@ export function useLiveMatch() {
           throw new Error("Demo match not found");
         }
 
-        const ballData = await getBalls(demoMatch.slug, 0);
+        const ballData = await getBalls(demoMatch.slug, 0, true);
 
         if (cancelled) return;
 

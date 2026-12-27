@@ -1,4 +1,3 @@
-
 const express = require("express");
 const prisma = require("../config/database");
 const { submitPrediction } = require("../services/prediction.service");
@@ -21,9 +20,7 @@ const {
 } = require("../middleware/auth.middleware");
 
 const { simulateBall } = require("../services/simulator.service");
-const {
-  getInningsSummary,
-} = require("../services/inningsSummary.service");
+const { getInningsSummary } = require("../services/inningsSummary.service");
 
 const router = express.Router();
 
@@ -53,14 +50,9 @@ router.get("/", async (req, res) => {
 router.get("/:id/history", async (req, res, next) => {
   try {
     const before =
-      req.query.before === undefined
-        ? null
-        : Number(req.query.before);
+      req.query.before === undefined ? null : Number(req.query.before);
 
-    const result = await getMatchHistory(
-      req.params.id,
-      before
-    );
+    const result = await getMatchHistory(req.params.id, before);
 
     res.status(200).json(result);
   } catch (error) {
@@ -69,81 +61,70 @@ router.get("/:id/history", async (req, res, next) => {
 });
 
 // GET /api/matches/:id/history/:cycleNumber
-router.get(
-  "/:id/history/:cycleNumber",
-  async (req, res, next) => {
-    try {
-      const cycleNumber = Number(
-        req.params.cycleNumber
-      );
+router.get("/:id/history/:cycleNumber", async (req, res, next) => {
+  try {
+    const cycleNumber = Number(req.params.cycleNumber);
 
-      const result = await getMatchHistoryDetails(
-        req.params.id,
-        cycleNumber
-      );
+    const result = await getMatchHistoryDetails(req.params.id, cycleNumber);
 
-      res.status(200).json(result);
-    } catch (error) {
-      next(error);
-    }
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
   }
-);
+});
 
 // GET /api/matches/:id/innings/:inningsId/summary
-router.get(
-  "/:id/innings/:inningsId/summary",
-  async (req, res, next) => {
-    try {
-      const { id, inningsId } = req.params;
+router.get("/:id/innings/:inningsId/summary", async (req, res, next) => {
+  try {
+    const { id, inningsId } = req.params;
 
-      // Validate innings UUID
-      const uuidPattern =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    // Validate innings UUID
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-      if (!uuidPattern.test(inningsId)) {
-        return res.status(400).json({
-          message: "Invalid innings ID",
-        });
-      }
-
-      // Verify match exists
-      const match = await findMatchByIdOrSlug(id);
-
-      if (!match) {
-        return res.status(404).json({
-          message: "Match not found",
-        });
-      }
-
-      // Verify innings belongs to the requested match
-      const innings = await prisma.innings.findFirst({
-        where: {
-          id: inningsId,
-          matchId: match.id,
-        },
-        select: {
-          id: true,
-          status: true,
-        },
+    if (!uuidPattern.test(inningsId)) {
+      return res.status(400).json({
+        message: "Invalid innings ID",
       });
-
-      if (!innings) {
-        return res.status(404).json({
-          message: "Innings not found",
-        });
-      }
-
-      const summary = await getInningsSummary(innings.id);
-
-      return res.status(200).json({
-        inningsStatus: innings.status,
-        summary,
-      });
-    } catch (error) {
-      next(error);
     }
+
+    // Verify match exists
+    const match = await findMatchByIdOrSlug(id);
+
+    if (!match) {
+      return res.status(404).json({
+        message: "Match not found",
+      });
+    }
+
+    // Verify innings belongs to the requested match
+    const innings = await prisma.innings.findFirst({
+      where: {
+        id: inningsId,
+        matchId: match.id,
+      },
+      select: {
+        id: true,
+        status: true,
+      },
+    });
+
+    if (!innings) {
+      return res.status(404).json({
+        message: "Innings not found",
+      });
+    }
+
+    const summary = await getInningsSummary(innings.id);
+
+    return res.status(200).json({
+      inningsStatus: innings.status,
+      summary,
+    });
+  } catch (error) {
+    next(error);
   }
-);
+});
 
 // GET /api/matches/:id/balls?since=<seq>
 router.get("/:id/balls", async (req, res) => {
@@ -165,7 +146,9 @@ router.get("/:id/balls", async (req, res) => {
     });
   }
 
-  const balls = await prisma.ball.findMany({
+  const currentCycleOnly = req.query.currentCycle === "true" && since === 0;
+
+  const ballQuery = {
     where: {
       matchId: match.id,
       seq: {
@@ -191,7 +174,29 @@ router.get("/:id/balls", async (req, res) => {
         },
       },
     },
+  };
+
+  let balls = await prisma.ball.findMany({
+    ...ballQuery,
+    where: {
+      ...ballQuery.where,
+      ...(currentCycleOnly
+        ? { innings: { cycleNumber: match.cycleNumber } }
+        : {}),
+    },
   });
+
+  if (currentCycleOnly && balls.length === 0 && match.cycleNumber > 1) {
+    balls = await prisma.ball.findMany({
+      ...ballQuery,
+      where: {
+        ...ballQuery.where,
+        innings: {
+          cycleNumber: match.cycleNumber - 1,
+        },
+      },
+    });
+  }
 
   // Return only successfully generated commentary
   const formattedBalls = balls.map((ball) => {
@@ -204,9 +209,7 @@ router.get("/:id/balls", async (req, res) => {
       battingTeam: innings.battingTeam,
       bowlingTeam: innings.bowlingTeam,
       commentary:
-        commentary?.status === "COMPLETED"
-          ? commentary.commentary
-          : null,
+        commentary?.status === "COMPLETED" ? commentary.commentary : null,
     };
   });
 
@@ -222,9 +225,7 @@ router.get(
   optionalAuthenticate,
   async (req, res, next) => {
     try {
-      const match = await findMatchByIdOrSlug(
-        req.params.id
-      );
+      const match = await findMatchByIdOrSlug(req.params.id);
 
       if (!match) {
         return res.status(404).json({
@@ -288,8 +289,7 @@ router.get(
         };
 
         if (prediction) {
-          selectedBucket =
-            bucketLabels[prediction.bucket] ?? null;
+          selectedBucket = bucketLabels[prediction.bucket] ?? null;
         }
       }
 
@@ -307,7 +307,7 @@ router.get(
     } catch (error) {
       next(error);
     }
-  }
+  },
 );
 
 // POST /api/matches/:id/predictions
@@ -325,14 +325,14 @@ router.post(
         req.params.id,
         innings,
         over,
-        bucket
+        bucket,
       );
 
       res.status(201).json({ prediction });
     } catch (error) {
       next(error);
     }
-  }
+  },
 );
 
 // GET /api/matches/:id/chat
@@ -360,11 +360,7 @@ router.post(
     try {
       const { text } = req.body || {};
 
-      const message = await createChatMessage(
-        req.user.id,
-        req.params.id,
-        text
-      );
+      const message = await createChatMessage(req.user.id, req.params.id, text);
 
       res.status(201).json({
         message,
@@ -372,7 +368,7 @@ router.post(
     } catch (error) {
       next(error);
     }
-  }
+  },
 );
 
 // POST /api/matches/:id/ask
@@ -428,9 +424,7 @@ router.get("/:id/leaderboard", async (req, res, next) => {
       },
     });
 
-    const userMap = new Map(
-      users.map((user) => [user.id, user.name])
-    );
+    const userMap = new Map(users.map((user) => [user.id, user.name]));
 
     let rank = 0;
     let previousPoints = null;
@@ -485,7 +479,7 @@ router.post(
     } catch (error) {
       next(error);
     }
-  }
+  },
 );
 
 module.exports = router;

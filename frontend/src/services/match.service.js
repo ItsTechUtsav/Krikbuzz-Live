@@ -6,9 +6,9 @@ export function getMatches() {
 }
 
 // Get balls after the given sequence number
-export function getBalls(matchId, since = 0) {
+export function getBalls(matchId, since = 0, currentCycle = false) {
   return apiRequest(
-    `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`,
+    `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}${currentCycle ? "&currentCycle=true" : ""}`,
   );
 }
 
