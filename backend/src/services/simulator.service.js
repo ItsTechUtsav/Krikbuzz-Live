@@ -125,20 +125,14 @@ async function simulateBall(matchId) {
 
 const activeSimulators = new Map();
 
-// Identify temporary database and network failures
 function isRetryableError(error) {
-  if (
-    error?.code === "P2028" &&
-    error.message?.includes("Unable to start a transaction")
-  ) {
-    return true;
-  }
   const retryableCodes = new Set([
     "P1001",
     "P1002",
     "P1008",
     "P1017",
     "P2024",
+    "P2028",
     "P2034",
     "ECONNRESET",
     "ECONNREFUSED",
